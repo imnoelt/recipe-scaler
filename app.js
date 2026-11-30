@@ -3,7 +3,13 @@
   "use strict";
 
   var STORAGE_KEY = "recipe-scaler-v1";
-  var SEED_VERSION = 2;
+  var SEED_VERSION = 3;
+  var SUGGESTED_CATEGORIES = ["Spice mixes", "Ferments", "Bread", "Sauces", "Prep"];
+  var SEED_CATEGORIES = {
+    "mushroom-spice-mix": "Spice mixes",
+    "example-bread-dough": "Bread",
+    "example-mushroom-garum": "Ferments"
+  };
 
   function newId() {
     return "id-" + Date.now().toString(36) + "-" + Math.floor(Math.random() * 1e9).toString(36);
@@ -30,6 +36,26 @@
 
   function sumPercents(ings) {
     return ings.reduce(function (s, ing) { return s + percentOf(ing); }, 0);
+  }
+
+  function isOptional(ing) {
+    return ing && ing.optional === true;
+  }
+
+  function categoryOf(recipe) {
+    return recipe && typeof recipe.category === "string" ? recipe.category.trim() : "";
+  }
+
+  function mainList(ings) {
+    return ings.filter(function (ing) { return !isOptional(ing); });
+  }
+
+  function optionalList(ings) {
+    return ings.filter(function (ing) { return isOptional(ing); });
+  }
+
+  function sumMainPercents(ings) {
+    return sumPercents(mainList(ings));
   }
 
   function formatPercent(value) {
@@ -76,7 +102,7 @@
   }
 
   function blankIngredient(isBase) {
-    return { id: newId(), name: "", percent: isBase ? "100" : "", isBase: !!isBase };
+    return { id: newId(), name: "", percent: isBase ? "100" : "", isBase: !!isBase, optional: false, grams: "" };
   }
 
   function blankRecipe() {
@@ -85,6 +111,7 @@
       name: "Untitled recipe",
       notes: "",
       source: "",
+      category: "",
       mode: "total",
       ingredients: [blankIngredient(false)]
     };
@@ -109,6 +136,7 @@
       source: "Makes 65 g (cookbook p.127)",
       notes:
         "Toast the mustard, coriander, and fennel seeds in a dry skillet over medium heat until aromatic. Transfer the toasted spices to a spice grinder and let cool. Add the arctic thyme, ceps, and morels and grind to a powder. Reserve in an airtight container at room temperature.",
+      category: "Spice mixes",
       mode: "total",
       defaultYieldGrams: SPICE_TOTAL_G,
       ingredients: SPICE_PARTS.map(function (p) {
@@ -129,6 +157,7 @@
       source: "",
       notes:
         "Example formula for a lean dough. Mix until smooth, bulk ferment until roughly doubled, shape, proof, and bake. Adjust water for your flour.",
+      category: "Bread",
       mode: "bakers",
       defaultYieldGrams: 1000,
       ingredients: [
@@ -147,6 +176,7 @@
       source: "",
       notes:
         "Example starting point for a mushroom koji garum, not a tested lab formula. Mix until even, pack into a jar, and ferment at your usual temperature and time. Strain when the flavour is where you want it, and keep to the salt level and hygiene you already trust for garums.",
+      category: "Ferments",
       mode: "total",
       defaultYieldGrams: 1000,
       ingredients: [
@@ -173,26 +203,32 @@
     return n != null && n > 0 ? n : 0;
   }
 
-  /* Gram entry: derive exact percentages from the weights typed in. */
+  /* Gram entry: derive exact percentages from the weights typed in.
+     Optional ingredients are a share of the required batch, not part of it. */
   function applyGrams(recipe) {
     var ings = recipe.ingredients;
-    var total = ings.reduce(function (s, i) { return s + gramsOf(i); }, 0);
-    if (!(total > 0)) return recipe;
+    var mainTotal = mainList(ings).reduce(function (s, i) { return s + gramsOf(i); }, 0);
+    if (!(mainTotal > 0)) return recipe;
     if (recipe.mode === "bakers") {
-      var base = ings.find(function (i) { return i.isBase && gramsOf(i) > 0; }) ||
-        ings.find(function (i) { return gramsOf(i) > 0; });
+      var base = ings.find(function (i) { return i.isBase && !isOptional(i) && gramsOf(i) > 0; }) ||
+        ings.find(function (i) { return !isOptional(i) && gramsOf(i) > 0; });
+      if (!base) return recipe;
       var baseG = gramsOf(base);
       return Object.assign({}, recipe, {
-        defaultYieldGrams: total,
+        defaultYieldGrams: mainTotal,
         ingredients: ings.map(function (i) {
-          return Object.assign({}, i, { isBase: i.id === base.id, percent: (gramsOf(i) / baseG) * 100 });
+          return Object.assign({}, i, {
+            isBase: i.id === base.id,
+            optional: i.id === base.id ? false : !!i.optional,
+            percent: (gramsOf(i) / baseG) * 100
+          });
         })
       });
     }
     return Object.assign({}, recipe, {
-      defaultYieldGrams: total,
+      defaultYieldGrams: mainTotal,
       ingredients: ings.map(function (i) {
-        return Object.assign({}, i, { isBase: false, percent: (gramsOf(i) / total) * 100 });
+        return Object.assign({}, i, { isBase: false, percent: (gramsOf(i) / mainTotal) * 100 });
       })
     });
   }
@@ -229,7 +265,7 @@
   function convertMode(recipe, next) {
     if (recipe.mode === next) return recipe;
     if (next === "total") {
-      var sum = sumPercents(recipe.ingredients);
+      var sum = sumMainPercents(recipe.ingredients);
       return Object.assign({}, recipe, {
         mode: next,
         ingredients: recipe.ingredients.map(function (ing) {
@@ -241,8 +277,9 @@
       });
     }
     var currentBase =
-      recipe.ingredients.find(function (ing) { return ing.isBase; }) ||
-      recipe.ingredients.find(function (ing) { return percentOf(ing) === 100; }) ||
+      recipe.ingredients.find(function (ing) { return ing.isBase && !isOptional(ing); }) ||
+      recipe.ingredients.find(function (ing) { return !isOptional(ing) && percentOf(ing) === 100; }) ||
+      recipe.ingredients.find(function (ing) { return !isOptional(ing); }) ||
       recipe.ingredients[0];
     var basePct = currentBase ? percentOf(currentBase) : 0;
     return Object.assign({}, recipe, {
@@ -263,8 +300,9 @@
       recipe.mode === "bakers" &&
       (recipe.ingredients.some(function (ing) { return ing.id === id && ing.isBase; }) ||
         !remaining.some(function (ing) { return ing.isBase; }));
-    if (lostBase && remaining[0]) {
-      return setBase(Object.assign({}, recipe, { ingredients: remaining }), remaining[0].id);
+    if (lostBase) {
+      var nextBase = remaining.find(function (ing) { return !isOptional(ing); }) || remaining[0];
+      if (nextBase) return setBase(Object.assign({}, recipe, { ingredients: remaining }), nextBase.id);
     }
     return Object.assign({}, recipe, { ingredients: remaining });
   }
@@ -289,13 +327,14 @@
               name: String(ing.name || "").trim() || "Untitled",
               percent: percentOf(ing),
               grams: target * (percentOf(ing) / 100) * factor,
-              isBase: !!ing.isBase
+              isBase: !!ing.isBase,
+              optional: isOptional(ing)
             };
           })
         };
       }
-      var sum = sumPercents(ingredients);
-      if (!(sum > 0)) return { rows: [], error: "Add at least one percentage greater than 0." };
+      var sum = sumMainPercents(ingredients);
+      if (!(sum > 0)) return { rows: [], error: "Add at least one required ingredient with a percentage greater than 0." };
       var baseWeight = target / (sum / 100);
       return {
         error: null,
@@ -305,7 +344,8 @@
             name: String(ing.name || "").trim() || "Untitled",
             percent: percentOf(ing),
             grams: baseWeight * (percentOf(ing) / 100) * factor,
-            isBase: !!ing.isBase
+            isBase: !!ing.isBase,
+            optional: isOptional(ing)
           };
         })
       };
@@ -327,7 +367,8 @@
           name: String(ing.name || "").trim() || "Untitled",
           percent: percentOf(ing),
           grams: anchorGrams * (percentOf(ing) / anchorPct) * factor,
-          isBase: !!ing.isBase
+          isBase: !!ing.isBase,
+          optional: isOptional(ing)
         };
       })
     };
@@ -349,6 +390,7 @@
       name: typeof value.name === "string" ? value.name : "",
       percent: percent,
       isBase: value.isBase === true,
+      optional: value.optional === true,
       grams: typeof value.grams === "string" || typeof value.grams === "number" ? String(value.grams) : ""
     };
   }
@@ -367,6 +409,7 @@
       name: typeof value.name === "string" ? value.name : "Untitled recipe",
       notes: typeof value.notes === "string" ? value.notes : "",
       source: typeof value.source === "string" ? value.source : "",
+      category: typeof value.category === "string" ? value.category : "",
       mode: mode,
       entry: value.entry === "grams" ? "grams" : "percent",
       ingredients: ingredients
@@ -420,6 +463,13 @@
       var spice = spiceMixRecipe();
       var exists = next.some(function (r) { return r.id === spice.id; });
       if (!exists) next.unshift(spice);
+    }
+    if (version < 3) {
+      next = next.map(function (r) {
+        var cat = SEED_CATEGORIES[r.id];
+        if (cat && !categoryOf(r)) return Object.assign({}, r, { category: cat });
+        return r;
+      });
     }
     return { recipes: next, seedVersion: SEED_VERSION };
   }
@@ -475,6 +525,9 @@
       formatPercent: formatPercent,
       convertMode: convertMode,
       setBase: setBase,
+      isOptional: isOptional,
+      mainList: mainList,
+      sumMainPercents: sumMainPercents,
       applyGrams: applyGrams,
       fillGramsFromPercents: fillGramsFromPercents,
       parseRecipe: parseRecipe,
@@ -490,6 +543,7 @@
     selectedId: boot.selectedId,
     seedVersion: boot.seedVersion,
     storageOk: boot.storageOk,
+    categoryFilter: "__all__",
     scaleMode: "yield",
     yieldAmount: defaultYieldFor(boot.recipes.find(function (r) { return r.id === boot.selectedId; }) || boot.recipes[0]),
     yieldUnit: "g",
@@ -551,21 +605,123 @@
     });
   }
 
+  function knownCategories() {
+    var seen = {};
+    var list = [];
+    function add(name) {
+      var trimmed = (name || "").trim();
+      if (!trimmed) return;
+      var key = trimmed.toLowerCase();
+      if (seen[key]) return;
+      seen[key] = true;
+      list.push(trimmed);
+    }
+    SUGGESTED_CATEGORIES.forEach(add);
+    state.recipes.forEach(function (r) { add(categoryOf(r)); });
+    return list;
+  }
+
+  function recipesInFilter(recipes) {
+    var filter = state.categoryFilter;
+    if (filter === "__all__") return recipes;
+    if (filter === "__none__") return recipes.filter(function (r) { return !categoryOf(r); });
+    return recipes.filter(function (r) { return categoryOf(r).toLowerCase() === String(filter).toLowerCase(); });
+  }
+
+  function groupRecipes(recipes) {
+    var groups = [];
+    var index = {};
+    recipes.forEach(function (r) {
+      var cat = categoryOf(r) || "Uncategorised";
+      var key = cat.toLowerCase();
+      if (!index[key]) {
+        index[key] = { name: cat, recipes: [] };
+        groups.push(index[key]);
+      }
+      index[key].recipes.push(r);
+    });
+    groups.sort(function (a, b) {
+      if (a.name === "Uncategorised") return 1;
+      if (b.name === "Uncategorised") return -1;
+      return a.name.localeCompare(b.name);
+    });
+    return groups;
+  }
+
+  function renderCategoryFilter() {
+    var filter = el("categoryFilter");
+    var used = [];
+    var seen = {};
+    state.recipes.forEach(function (r) {
+      var cat = categoryOf(r);
+      if (!cat) return;
+      var key = cat.toLowerCase();
+      if (seen[key]) return;
+      seen[key] = true;
+      used.push(cat);
+    });
+    used.sort(function (a, b) { return a.localeCompare(b); });
+    var hasUncategorised = state.recipes.some(function (r) { return !categoryOf(r); });
+    var html = '<option value="__all__">All recipes</option>';
+    used.forEach(function (cat) {
+      html += '<option value="' + escapeAttr(cat) + '">' + escapeHtml(cat) + "</option>";
+    });
+    if (hasUncategorised) html += '<option value="__none__">Uncategorised</option>';
+    if (filter.innerHTML !== html) filter.innerHTML = html;
+    if (![].some.call(filter.options, function (o) { return o.value === state.categoryFilter; })) {
+      state.categoryFilter = "__all__";
+    }
+    filter.value = state.categoryFilter;
+
+    var list = el("categoryList");
+    if (list) {
+      list.innerHTML = knownCategories().map(function (c) {
+        return '<option value="' + escapeAttr(c) + '"></option>';
+      }).join("");
+    }
+  }
+
   function renderSelects() {
     var sel = el("recipeSelect");
-    var html = state.recipes.map(function (r) {
-      var name = (r.name || "").trim() || "Untitled recipe";
-      return '<option value="' + escapeAttr(r.id) + '"' + (r.id === state.selectedId ? " selected" : "") + ">" + escapeHtml(name) + "</option>";
-    }).join("");
+    var visible = recipesInFilter(state.recipes);
+    if (!visible.length && state.recipes.length) {
+      state.categoryFilter = "__all__";
+      visible = state.recipes;
+    }
+    if (visible.length && !visible.some(function (r) { return r.id === state.selectedId; })) {
+      state.selectedId = visible[0].id;
+      var switched = current();
+      if (switched && switched.defaultYieldGrams) state.yieldAmount = defaultYieldFor(switched);
+    }
+    var showGroups = state.categoryFilter === "__all__";
+    var html = "";
+    if (showGroups) {
+      groupRecipes(visible).forEach(function (group) {
+        html += '<optgroup label="' + escapeAttr(group.name) + '">';
+        group.recipes.forEach(function (r) {
+          var name = (r.name || "").trim() || "Untitled recipe";
+          html += '<option value="' + escapeAttr(r.id) + '"' + (r.id === state.selectedId ? " selected" : "") + ">" + escapeHtml(name) + "</option>";
+        });
+        html += "</optgroup>";
+      });
+    } else {
+      html = visible.map(function (r) {
+        var name = (r.name || "").trim() || "Untitled recipe";
+        return '<option value="' + escapeAttr(r.id) + '"' + (r.id === state.selectedId ? " selected" : "") + ">" + escapeHtml(name) + "</option>";
+      }).join("");
+    }
     if (sel.innerHTML !== html) sel.innerHTML = html;
-    sel.value = state.selectedId;
+    if (visible.length) sel.value = state.selectedId;
 
     var recipe = current();
     if (!recipe) return;
+    renderCategoryFilter();
+
     var used = usedIngredients(recipe).filter(function (i) { return String(i.name || "").trim(); });
     var anchor = el("anchorSelect");
     var ahtml = used.map(function (i) {
-      return '<option value="' + escapeAttr(i.id) + '">' + escapeHtml(i.name.trim()) + "</option>";
+      var label = i.name.trim() + (isOptional(i) ? " (optional)" : "");
+      return '<option value="' + escapeAttr(i.id) + '">' + escapeHtml(label) + "</option>";
     }).join("");
     if (anchor.innerHTML !== ahtml) anchor.innerHTML = ahtml;
     if (!state.anchorId || !used.some(function (i) { return i.id === state.anchorId; })) {
@@ -581,24 +737,31 @@
     var name = el("recipeName");
     var source = el("recipeSource");
     var notes = el("recipeNotes");
+    var catField = el("recipeCategory");
     if (document.activeElement !== name) name.value = recipe.name || "";
     if (document.activeElement !== source) source.value = recipe.source || "";
     if (document.activeElement !== notes) notes.value = recipe.notes || "";
+    if (document.activeElement !== catField) catField.value = recipe.category || "";
     setSeg("pctMode", recipe.mode);
     var gramsEntry = recipe.entry === "grams";
     setSeg("entryMode", gramsEntry ? "grams" : "percent");
-    var gTotal = recipe.ingredients.reduce(function (s, i) { return s + gramsOf(i); }, 0);
+    var gMain = mainList(recipe.ingredients).reduce(function (s, i) { return s + gramsOf(i); }, 0);
+    var gOpt = optionalList(recipe.ingredients).reduce(function (s, i) { return s + gramsOf(i); }, 0);
     el("gramsNote").textContent = gramsEntry
-      ? "Type each weight in grams; the % is worked out for you. Original yield: " + formatGrams(gTotal) + (gTotal > 0 ? ", used as the default yield when you open this recipe." : ".")
+      ? "Type each weight in grams; the % is worked out for you. Original yield (required ingredients): " + formatGrams(gMain) + (gMain > 0 ? ", used as the default yield when you open this recipe." : ".") + (gOpt > 0 ? " Optional extras: " + formatGrams(gOpt) + "." : "")
       : "";
 
-    var sum = sumPercents(recipe.ingredients);
-    var baseIng = recipe.ingredients.find(function (i) { return i.isBase; });
+    var sum = sumMainPercents(recipe.ingredients);
+    var optSum = sumPercents(optionalList(recipe.ingredients));
+    var baseIng = recipe.ingredients.find(function (i) { return i.isBase && !isOptional(i); }) ||
+      recipe.ingredients.find(function (i) { return i.isBase; });
     if (recipe.mode === "total") {
-      el("modeNote").textContent = "Each percentage is a share of the batch total and should add to 100%.";
+      el("modeNote").textContent = "Required ingredients should add to 100% of the batch. Optional ingredients are a percentage of that batch, on top." +
+        (optSum > 0 ? " Optional extras currently add " + formatPercent(optSum) + "." : "");
     } else {
-      var line = "Each percentage is relative to the base ingredient, which is 100%. Baker's percentages currently add to " + formatPercent(sum) + ".";
+      var line = "Each percentage is relative to the base ingredient, which is 100%. Required baker's percentages currently add to " + formatPercent(sum) + ".";
       if (baseIng && baseIng.name && baseIng.name.trim()) line += " The base is " + baseIng.name.trim() + ".";
+      if (optSum > 0) line += " Optional extras add " + formatPercent(optSum) + " on top.";
       el("modeNote").textContent = line;
     }
 
@@ -607,7 +770,7 @@
     var warn = el("warn");
     if (totalOff) {
       warn.hidden = false;
-      warn.textContent = "Percentages should add to 100%. They currently add to " + formatPercent(sum) + ". You can still scale; weights follow the percentages as written.";
+      warn.textContent = "Required percentages should add to 100%. They currently add to " + formatPercent(sum) + ". You can still scale; weights follow the percentages as written.";
     } else if (baseOff) {
       warn.hidden = false;
       warn.textContent = "The base should be 100%. " + ((baseIng && baseIng.name.trim()) || "The base ingredient") + " is set to " + formatPercent(percentOf(baseIng)) + ".";
@@ -624,9 +787,11 @@
     var selEnd = active && typeof active.selectionEnd === "number" ? active.selectionEnd : null;
 
     box.innerHTML = recipe.ingredients.map(function (ing) {
-      var baseToggle = recipe.mode === "bakers"
-        ? '<label class="base"><input type="checkbox" data-ing="' + escapeAttr(ing.id) + '" data-field="base"' + (ing.isBase ? " checked" : "") + "> Base (100%)</label>"
-        : "";
+      var flags = '<div class="flags"><label><input type="checkbox" data-ing="' + escapeAttr(ing.id) + '" data-field="optional"' + (isOptional(ing) ? " checked" : "") + "> Optional</label>";
+      if (recipe.mode === "bakers") {
+        flags += '<label><input type="checkbox" data-ing="' + escapeAttr(ing.id) + '" data-field="base"' + (ing.isBase ? " checked" : "") + (isOptional(ing) ? " disabled" : "") + "> Base (100%)</label>";
+      }
+      flags += "</div>";
       return (
         '<div class="ing' + (gramsEntry ? " g" : "") + '">' +
           '<input data-ing="' + escapeAttr(ing.id) + '" data-field="name" placeholder="Ingredient" value="' + escapeAttr(ing.name || "") + '" aria-label="Ingredient name">' +
@@ -635,7 +800,7 @@
               '<span class="pv">' + (gramsOf(ing) > 0 ? escapeHtml(formatPercent(percentOf(ing))) : "—") + "</span>"
             : '<input data-ing="' + escapeAttr(ing.id) + '" data-field="percent" inputmode="decimal" placeholder="%" value="' + escapeAttr(formatPercentField(ing.percent)) + '" aria-label="Percent">') +
           '<button type="button" data-ing="' + escapeAttr(ing.id) + '" data-field="remove"' + (recipe.ingredients.length <= 1 ? " disabled" : "") + ">Remove</button>" +
-          baseToggle +
+          flags +
         "</div>"
       );
     }).join("");
@@ -682,7 +847,11 @@
       return;
     }
 
-    var roundedTotal = scaled.rows.reduce(function (s, r) { return s + roundGrams(r.grams); }, 0);
+    var mainRows = scaled.rows.filter(function (r) { return !r.optional; });
+    var optRows = scaled.rows.filter(function (r) { return r.optional; });
+    var roundedMain = mainRows.reduce(function (s, r) { return s + roundGrams(r.grams); }, 0);
+    var roundedOpt = optRows.reduce(function (s, r) { return s + roundGrams(r.grams); }, 0);
+    var roundedTotal = roundedMain + roundedOpt;
     var exactTotal = scaled.rows.reduce(function (s, r) { return s + r.grams; }, 0);
     var bits = [];
     if (recipe.source) bits.push(recipe.source);
@@ -691,17 +860,26 @@
     if (batchValue > 0 && batchValue !== 1) bits.push(trimNum(batchValue) + " batches");
     if (lossValue > 0 && lossValue < 100) bits.push("a " + trimNum(lossValue) + "% loss buffer");
     if (Math.abs(roundedTotal - exactTotal) > 0.5) bits.push("exact total before rounding is " + formatGrams(exactTotal));
-    var sum = scaled.rows.reduce(function (s, r) { return s + r.percent; }, 0);
+    var sum = mainRows.reduce(function (s, r) { return s + r.percent; }, 0);
+    var optSum = optRows.reduce(function (s, r) { return s + r.percent; }, 0);
     if (recipe.mode === "total" && Math.abs(sum - 100) > 0.05) {
-      bits.push("percentages add to " + formatPercent(sum) + ", so the ingredient total may not match the yield you entered");
+      bits.push("required percentages add to " + formatPercent(sum) + ", so the main total may not match the yield you entered");
     }
     note.textContent = bits.join(" · ");
 
-    var rows = scaled.rows.map(function (row) {
-      var label = row.isBase ? row.name + " (base)" : row.name;
-      return "<tr><td>" + escapeHtml(label) + "</td><td class=\"r\">" + escapeHtml(formatPercent(row.percent)) + "</td><td class=\"r\">" + escapeHtml(formatGrams(row.grams)) + "</td></tr>";
-    }).join("");
-    rows += "<tr class=\"total\"><td>Total</td><td class=\"r\">" + escapeHtml(formatPercent(sum)) + "</td><td class=\"r\">" + escapeHtml(formatGrams(roundedTotal)) + "</td></tr>";
+    function rowHtml(row) {
+      var label = row.name;
+      if (row.isBase) label += " (base)";
+      if (row.optional) label += " (optional)";
+      return "<tr" + (row.optional ? " class=\"opt\"" : "") + "><td>" + escapeHtml(label) + "</td><td class=\"r\">" + escapeHtml(formatPercent(row.percent)) + "</td><td class=\"r\">" + escapeHtml(formatGrams(row.grams)) + "</td></tr>";
+    }
+    var rows = mainRows.map(rowHtml).join("");
+    rows += "<tr class=\"sub" + (optRows.length ? "" : " total") + "\"><td>" + (optRows.length ? "Total" : "Total") + "</td><td class=\"r\">" + escapeHtml(formatPercent(sum)) + "</td><td class=\"r\">" + escapeHtml(formatGrams(roundedMain)) + "</td></tr>";
+    if (optRows.length) {
+      rows += "<tr class=\"head\"><td>Optional</td><td></td><td></td></tr>";
+      rows += optRows.map(rowHtml).join("");
+      rows += "<tr class=\"total\"><td>Total incl. optional</td><td class=\"r\"></td><td class=\"r\">" + escapeHtml(formatGrams(roundedTotal)) + "</td></tr>";
+    }
     tbody.innerHTML = rows;
   }
 
@@ -747,6 +925,10 @@
 
   function bind() {
     el("recipeSelect").addEventListener("change", function (e) { chooseRecipe(e.target.value); });
+    el("categoryFilter").addEventListener("change", function (e) {
+      state.categoryFilter = e.target.value;
+      render();
+    });
     el("newRecipe").addEventListener("click", function () {
       var recipe = blankRecipe();
       state.recipes = state.recipes.concat([recipe]);
@@ -760,8 +942,8 @@
       var recipe = current();
       var label = (recipe && recipe.name && recipe.name.trim()) || "this recipe";
       var msg = state.recipes.length > 1
-        ? "Delete " + label + "? It will be removed from this device."
-        : "Delete " + label + "? This is your only recipe, so it will be replaced with a blank one.";
+        ? "Delete “" + label + "”? This cannot be undone on this device."
+        : "Delete “" + label + "”? This is your only recipe, so it will be replaced with a blank one.";
       if (!window.confirm(msg)) return;
       var remaining = state.recipes.filter(function (r) { return r.id !== state.selectedId; });
       if (remaining.length === 0) {
@@ -797,6 +979,9 @@
 
     el("recipeName").addEventListener("input", function (e) {
       updateSelected(function (r) { return Object.assign({}, r, { name: e.target.value }); });
+    });
+    el("recipeCategory").addEventListener("input", function (e) {
+      updateSelected(function (r) { return Object.assign({}, r, { category: e.target.value }); });
     });
     el("recipeSource").addEventListener("input", function (e) {
       updateSelected(function (r) { return Object.assign({}, r, { source: e.target.value }); });
@@ -859,14 +1044,16 @@
       var warnNeeds = true;
       if (warnNeeds) {
         var recipe = current();
-        var sum = sumPercents(recipe.ingredients);
+        var sum = sumMainPercents(recipe.ingredients);
+        var optSum = sumPercents(optionalList(recipe.ingredients));
         var totalOff = recipe.mode === "total" && Math.abs(sum - 100) > 0.05;
-        var baseIng = recipe.ingredients.find(function (i) { return i.isBase; });
+        var baseIng = recipe.ingredients.find(function (i) { return i.isBase && !isOptional(i); }) ||
+          recipe.ingredients.find(function (i) { return i.isBase; });
         var baseOff = recipe.mode === "bakers" && baseIng && Math.abs(percentOf(baseIng) - 100) > 0.05;
         var warn = el("warn");
         if (totalOff) {
           warn.hidden = false;
-          warn.textContent = "Percentages should add to 100%. They currently add to " + formatPercent(sum) + ". You can still scale; weights follow the percentages as written.";
+          warn.textContent = "Required percentages should add to 100%. They currently add to " + formatPercent(sum) + ". You can still scale; weights follow the percentages as written.";
         } else if (baseOff) {
           warn.hidden = false;
           warn.textContent = "The base should be 100%. " + ((baseIng && baseIng.name.trim()) || "The base ingredient") + " is set to " + formatPercent(percentOf(baseIng)) + ".";
@@ -874,22 +1061,51 @@
           warn.hidden = true;
           warn.textContent = "";
         }
-        if (recipe.mode === "bakers") {
-          var line = "Each percentage is relative to the base ingredient, which is 100%. Baker's percentages currently add to " + formatPercent(sum) + ".";
+        if (recipe.mode === "total") {
+          el("modeNote").textContent = "Required ingredients should add to 100% of the batch. Optional ingredients are a percentage of that batch, on top." +
+            (optSum > 0 ? " Optional extras currently add " + formatPercent(optSum) + "." : "");
+        } else {
+          var line = "Each percentage is relative to the base ingredient, which is 100%. Required baker's percentages currently add to " + formatPercent(sum) + ".";
           if (baseIng && baseIng.name && baseIng.name.trim()) line += " The base is " + baseIng.name.trim() + ".";
+          if (optSum > 0) line += " Optional extras add " + formatPercent(optSum) + " on top.";
           el("modeNote").textContent = line;
         }
       }
     });
     el("ings").addEventListener("change", function (e) {
       var t = e.target;
-      if (t.getAttribute("data-field") !== "base") return;
+      var field = t.getAttribute("data-field");
       var id = t.getAttribute("data-ing");
+      if (!id) return;
+      if (field === "optional") {
+        var on = t.checked;
+        updateSelected(function (r) {
+          var ingredients = r.ingredients.map(function (i) {
+            if (i.id !== id) return i;
+            return Object.assign({}, i, { optional: on, isBase: on ? false : i.isBase });
+          });
+          var next = Object.assign({}, r, { ingredients: ingredients });
+          if (r.mode === "bakers" && on && r.ingredients.some(function (i) { return i.id === id && i.isBase; })) {
+            var nextBase = ingredients.find(function (i) { return !isOptional(i); });
+            if (nextBase) next = setBase(next, nextBase.id);
+          }
+          return r.entry === "grams" ? applyGrams(next) : next;
+        });
+        return;
+      }
+      if (field !== "base") return;
       if (t.checked) updateSelected(function (r) {
-        if (r.entry === "grams") {
-          return applyGrams(Object.assign({}, r, { ingredients: r.ingredients.map(function (i) { return Object.assign({}, i, { isBase: i.id === id }); }) }));
-        }
-        return setBase(r, id);
+        var cleared = Object.assign({}, r, {
+          ingredients: r.ingredients.map(function (i) {
+            return Object.assign({}, i, { isBase: i.id === id, optional: i.id === id ? false : i.optional });
+          })
+        });
+        if (r.entry === "grams") return applyGrams(cleared);
+        return setBase(Object.assign({}, r, {
+          ingredients: r.ingredients.map(function (i) {
+            return i.id === id ? Object.assign({}, i, { optional: false }) : i;
+          })
+        }), id);
       });
     });
     el("ings").addEventListener("click", function (e) {

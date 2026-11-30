@@ -3,7 +3,17 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
 .top{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 16px) 10px calc(env(safe-area-inset-left) + 16px);border-bottom:1px solid var(--line)}
-h1{margin:0;font-size:20px}h2{margin:0 0 10px;font-size:17px}
+h1{margin:0;font-size:20px;font-weight:700}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.logo{width:28px;height:28px;flex:0 0 28px;color:var(--acc)}
+.actions{width:100%;justify-content:space-between}
+.actions .danger{margin-left:auto}
+tr.opt td:first-child{color:var(--muted)}
+tr.sub td{font-weight:600}
+tr.head td{font-size:13px;color:var(--muted);font-weight:500;border-bottom:0;padding-top:12px}
+.ing .flags{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;margin:0}
+.ing .flags label{flex-direction:row;align-items:center;gap:8px;margin:0;font-size:14px}
+.ing .flags input{width:auto;min-height:0}h2{margin:0 0 10px;font-size:17px}
 main{max-width:640px;margin:0 auto;padding:12px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 24px) calc(env(safe-area-inset-left) + 12px)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
 label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);margin-bottom:10px}
