@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Recipe Scaler</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Scaler">
+<meta name="theme-color" content="#f6f3ee">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top"><h1>Recipe Scaler</h1></header>
+<main>
+  <section class="card">
+    <label>Recipe<select id="recipeSelect"></select></label>
+    <div class="row"><button id="newRecipe" class="primary">New recipe</button><button id="deleteRecipe" class="danger">Delete</button></div>
+  </section>
+
+  <section class="card">
+    <h2>Scale</h2>
+    <div class="seg" id="scaleMode">
+      <button data-v="yield">Total yield</button><button data-v="anchor">One ingredient</button>
+    </div>
+    <div id="yieldBox" class="row">
+      <label class="grow">Desired yield<input id="yieldAmount" inputmode="decimal" value="1000"></label>
+      <label>Unit<select id="yieldUnit"><option>g</option><option>kg</option></select></label>
+    </div>
+    <div id="anchorBox" class="row" hidden>
+      <label class="grow">Scale from<select id="anchorSelect"></select></label>
+      <label class="grow">Weight<input id="anchorAmount" inputmode="decimal" value="1000"></label>
+      <label>Unit<select id="anchorUnit"><option>g</option><option>kg</option></select></label>
+    </div>
+    <div class="row">
+      <label class="grow">Batches<input id="batches" inputmode="decimal" value="1"></label>
+      <label class="grow">Loss buffer %<input id="loss" inputmode="decimal" value="0"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Weights</h2>
+    <p id="scaleNote" class="note"></p>
+    <table id="out"><thead><tr><th>Ingredient</th><th class="r">%</th><th class="r">Weight</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section class="card">
+    <h2>Formula</h2>
+    <label>Name<input id="recipeName"></label>
+    <label>Source / yield note<input id="recipeSource" placeholder="e.g. Makes 65 g (cookbook p.127)"></label>
+    <div class="seg" id="pctMode">
+      <button data-v="total">% of total</button><button data-v="bakers">Baker's %</button>
+    </div>
+    <p id="modeNote" class="note"></p>
+    <p id="warn" class="warn" hidden></p>
+    <div id="ings"></div>
+    <button id="addIng">Add ingredient</button>
+    <label>Method and notes<textarea id="recipeNotes" rows="6"></textarea></label>
+  </section>
+
+  <details class="card">
+    <summary>Backup and import</summary>
+    <p class="note">Recipes save automatically on this device. Copy this backup to move them or keep them safe.</p>
+    <textarea id="exportBox" rows="6" readonly></textarea>
+    <div class="row"><button id="copyExport">Copy backup</button></div>
+    <label>Paste a backup<textarea id="importBox" rows="4"></textarea></label>
+    <div class="row"><button id="doImport" class="primary">Import and replace</button><button id="restoreSeeds">Restore starter recipes</button></div>
+    <p id="importNote" class="note"></p>
+  </details>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
