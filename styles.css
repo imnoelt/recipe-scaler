@@ -28,3 +28,4 @@ td:nth-child(3){font-size:18px;font-weight:600}
 .ing button{min-height:40px;padding:0 10px}
 summary{font-weight:600;min-height:28px;cursor:pointer}
 [hidden]{display:none!important}
+.ing.g{grid-template-columns:1fr 80px 64px auto}.ing .pv{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted);font-size:14px}

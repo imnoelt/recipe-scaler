@@ -168,6 +168,51 @@
     });
   }
 
+  function gramsOf(ing) {
+    var n = parseNum(ing.grams);
+    return n != null && n > 0 ? n : 0;
+  }
+
+  /* Gram entry: derive exact percentages from the weights typed in. */
+  function applyGrams(recipe) {
+    var ings = recipe.ingredients;
+    var total = ings.reduce(function (s, i) { return s + gramsOf(i); }, 0);
+    if (!(total > 0)) return recipe;
+    if (recipe.mode === "bakers") {
+      var base = ings.find(function (i) { return i.isBase && gramsOf(i) > 0; }) ||
+        ings.find(function (i) { return gramsOf(i) > 0; });
+      var baseG = gramsOf(base);
+      return Object.assign({}, recipe, {
+        defaultYieldGrams: total,
+        ingredients: ings.map(function (i) {
+          return Object.assign({}, i, { isBase: i.id === base.id, percent: (gramsOf(i) / baseG) * 100 });
+        })
+      });
+    }
+    return Object.assign({}, recipe, {
+      defaultYieldGrams: total,
+      ingredients: ings.map(function (i) {
+        return Object.assign({}, i, { isBase: false, percent: (gramsOf(i) / total) * 100 });
+      })
+    });
+  }
+
+  /* Switching to gram entry with no weights stored: fill them from the
+     percentages at the recipe's usual yield, without changing the %. */
+  function fillGramsFromPercents(recipe) {
+    if (recipe.ingredients.some(function (i) { return gramsOf(i) > 0; })) return recipe;
+    var target = recipe.defaultYieldGrams > 0 ? recipe.defaultYieldGrams : 1000;
+    var out = scaleRecipe(recipe, { scaleMode: "yield", yieldAmount: target, yieldUnit: "g", batches: 1, lossPct: 0 });
+    var byId = {};
+    out.rows.forEach(function (r) { byId[r.id] = r.grams; });
+    return Object.assign({}, recipe, {
+      ingredients: recipe.ingredients.map(function (i) {
+        var g = byId[i.id];
+        return Object.assign({}, i, { grams: g > 0 ? trimNum(Math.round(g * 10) / 10) : "" });
+      })
+    });
+  }
+
   function setBase(recipe, baseId) {
     var base = recipe.ingredients.find(function (ing) { return ing.id === baseId; });
     var basePct = base ? percentOf(base) : 0;
@@ -303,7 +348,8 @@
       id: id,
       name: typeof value.name === "string" ? value.name : "",
       percent: percent,
-      isBase: value.isBase === true
+      isBase: value.isBase === true,
+      grams: typeof value.grams === "string" || typeof value.grams === "number" ? String(value.grams) : ""
     };
   }
 
@@ -322,6 +368,7 @@
       notes: typeof value.notes === "string" ? value.notes : "",
       source: typeof value.source === "string" ? value.source : "",
       mode: mode,
+      entry: value.entry === "grams" ? "grams" : "percent",
       ingredients: ingredients
     };
     if (typeof value.defaultYieldGrams === "number" && isFinite(value.defaultYieldGrams)) {
@@ -428,6 +475,9 @@
       formatPercent: formatPercent,
       convertMode: convertMode,
       setBase: setBase,
+      applyGrams: applyGrams,
+      fillGramsFromPercents: fillGramsFromPercents,
+      parseRecipe: parseRecipe,
       SPICE_TOTAL_G: SPICE_TOTAL_G,
       SPICE_PARTS: SPICE_PARTS
     };
@@ -535,6 +585,12 @@
     if (document.activeElement !== source) source.value = recipe.source || "";
     if (document.activeElement !== notes) notes.value = recipe.notes || "";
     setSeg("pctMode", recipe.mode);
+    var gramsEntry = recipe.entry === "grams";
+    setSeg("entryMode", gramsEntry ? "grams" : "percent");
+    var gTotal = recipe.ingredients.reduce(function (s, i) { return s + gramsOf(i); }, 0);
+    el("gramsNote").textContent = gramsEntry
+      ? "Type each weight in grams; the % is worked out for you. Original yield: " + formatGrams(gTotal) + (gTotal > 0 ? ", used as the default yield when you open this recipe." : ".")
+      : "";
 
     var sum = sumPercents(recipe.ingredients);
     var baseIng = recipe.ingredients.find(function (i) { return i.isBase; });
@@ -572,16 +628,19 @@
         ? '<label class="base"><input type="checkbox" data-ing="' + escapeAttr(ing.id) + '" data-field="base"' + (ing.isBase ? " checked" : "") + "> Base (100%)</label>"
         : "";
       return (
-        '<div class="ing">' +
+        '<div class="ing' + (gramsEntry ? " g" : "") + '">' +
           '<input data-ing="' + escapeAttr(ing.id) + '" data-field="name" placeholder="Ingredient" value="' + escapeAttr(ing.name || "") + '" aria-label="Ingredient name">' +
-          '<input data-ing="' + escapeAttr(ing.id) + '" data-field="percent" inputmode="decimal" placeholder="%" value="' + escapeAttr(formatPercentField(ing.percent)) + '" aria-label="Percent">' +
+          (gramsEntry
+            ? '<input data-ing="' + escapeAttr(ing.id) + '" data-field="grams" inputmode="decimal" placeholder="g" value="' + escapeAttr(ing.grams || "") + '" aria-label="Grams">' +
+              '<span class="pv">' + (gramsOf(ing) > 0 ? escapeHtml(formatPercent(percentOf(ing))) : "—") + "</span>"
+            : '<input data-ing="' + escapeAttr(ing.id) + '" data-field="percent" inputmode="decimal" placeholder="%" value="' + escapeAttr(formatPercentField(ing.percent)) + '" aria-label="Percent">') +
           '<button type="button" data-ing="' + escapeAttr(ing.id) + '" data-field="remove"' + (recipe.ingredients.length <= 1 ? " disabled" : "") + ">Remove</button>" +
           baseToggle +
         "</div>"
       );
     }).join("");
 
-    if (activeIng && activeId && (activeId === "name" || activeId === "percent")) {
+    if (activeIng && activeId && (activeId === "name" || activeId === "percent" || activeId === "grams")) {
       var again = box.querySelector('[data-ing="' + cssEscape(activeIng) + '"][data-field="' + cssEscape(activeId) + '"]');
       if (again) {
         again.focus();
@@ -749,13 +808,27 @@
       var btn = e.target.closest("button[data-v]");
       if (!btn) return;
       var next = btn.getAttribute("data-v");
-      updateSelected(function (r) { return convertMode(r, next); });
+      updateSelected(function (r) {
+        if (r.entry === "grams") return applyGrams(Object.assign({}, r, { mode: next }));
+        return convertMode(r, next);
+      });
+    });
+    el("entryMode").addEventListener("click", function (e) {
+      var btn = e.target.closest("button[data-v]");
+      if (!btn) return;
+      var next = btn.getAttribute("data-v");
+      updateSelected(function (r) {
+        if (next === "grams") return Object.assign({}, fillGramsFromPercents(r), { entry: "grams" });
+        return Object.assign({}, r, { entry: "percent" });
+      });
+      var rec = current();
+      if (rec && rec.defaultYieldGrams) { state.yieldAmount = defaultYieldFor(rec); render(); }
     });
     el("ings").addEventListener("input", function (e) {
       var t = e.target;
       var id = t.getAttribute("data-ing");
       var field = t.getAttribute("data-field");
-      if (!id || (field !== "name" && field !== "percent")) return;
+      if (!id || (field !== "name" && field !== "percent" && field !== "grams")) return;
       var value = t.value;
       state.recipes = state.recipes.map(function (r) {
         if (r.id !== state.selectedId) return r;
@@ -765,9 +838,20 @@
             var patch = {};
             patch[field] = value;
             return Object.assign({}, ing, patch);
+          }).map(function (ing) {
+            /* Typing a % directly makes stored grams stale. */
+            return field === "percent" ? Object.assign({}, ing, { grams: "" }) : ing;
           })
         });
       });
+      if (field === "grams") {
+        state.recipes = state.recipes.map(function (r) { return r.id === state.selectedId ? applyGrams(r) : r; });
+        var rr = current();
+        if (rr.defaultYieldGrams) state.yieldAmount = defaultYieldFor(rr);
+        persist();
+        render();
+        return;
+      }
       persist();
       renderScale();
       renderSelects();
@@ -801,13 +885,18 @@
       var t = e.target;
       if (t.getAttribute("data-field") !== "base") return;
       var id = t.getAttribute("data-ing");
-      if (t.checked) updateSelected(function (r) { return setBase(r, id); });
+      if (t.checked) updateSelected(function (r) {
+        if (r.entry === "grams") {
+          return applyGrams(Object.assign({}, r, { ingredients: r.ingredients.map(function (i) { return Object.assign({}, i, { isBase: i.id === id }); }) }));
+        }
+        return setBase(r, id);
+      });
     });
     el("ings").addEventListener("click", function (e) {
       var t = e.target.closest("button[data-field=remove]");
       if (!t) return;
       var id = t.getAttribute("data-ing");
-      updateSelected(function (r) { return removeIngredient(r, id); });
+      updateSelected(function (r) { var n = removeIngredient(r, id); return n.entry === "grams" ? applyGrams(n) : n; });
     });
     el("addIng").addEventListener("click", function () {
       updateSelected(function (r) {
