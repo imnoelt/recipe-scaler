@@ -3,13 +3,14 @@
   "use strict";
 
   var STORAGE_KEY = "recipe-scaler-v1";
-  var SEED_VERSION = 4;
+  var SEED_VERSION = 5;
   var SUGGESTED_CATEGORIES = ["Spice mixes", "Ferments", "Bread", "Sauces", "Prep", "Baking"];
   var SEED_CATEGORIES = {
     "mushroom-spice-mix": "Spice mixes",
     "example-bread-dough": "Bread",
     "example-mushroom-garum": "Ferments",
-    "miso-toffee-brown-butter-cookies": "Baking"
+    "miso-toffee-brown-butter-cookies": "Baking",
+    "homemade-toffee-bits": "Baking"
   };
 
   function newId() {
@@ -213,7 +214,7 @@
       category: "Baking",
       source: "Makes 16 cookies, about 80–85 g each (1360 g dough). https://www.okonomikitchen.com/miso-toffee-brown-butter-chocolate-chip-cookies/",
       notes:
-        "Make the miso toffee first: 57 g unsalted butter, 105 g light brown sugar, 30–40 g white or sweet miso (the recipe gives that range), and 1 tsp vanilla if you like. Cook the butter and sugar to a deep amber, whisk in the miso, take it to 150°C, then pour it out to cool and chop it. Brown 226 g butter until deep amber (you should have about 190 g left), then add crème fraîche or cream to bring the total to 235 g and let it cool. Whisk in the sugars, then the eggs, vanilla, and salt. Fold in the flour, baking soda, and baking powder until a few streaks of flour remain, then fold in the chocolate and chopped toffee. You can hold back a little of both for the tops. Scoop 16 portions of about 80–85 g, chill overnight, then bake at 175°C for 10–12 minutes and finish at 190°C for 2–3 minutes, until the edges are crisp and the centres just set. Cool briefly on the tray, then sprinkle with flaky salt if you like. Vanilla in the dough was given as 1 tbsp and converted at 13 g; cream as 45 ml, taken as 45 g. The flaky salt is a suggested topping, about 2 g for the batch, not a weight from the recipe. Source: Lisa Kitahara, Okonomi Kitchen.",
+        "Make the Homemade Toffee Bits recipe first (scale it to 160 g). For the miso version used in these cookies, replace the salt in that recipe with 2 tbsp white miso paste, mixed in off the heat with the vanilla. That toffee recipe is a larger, salt-based formula, different from the 57 g butter / 105 g sugar / 30–40 g miso batch originally written on this cookie page. Brown 226 g butter until deep amber (you should have about 190 g left), then add crème fraîche or cream to bring the total to 235 g and let it cool. Whisk in the sugars, then the eggs, vanilla, and salt. Fold in the flour, baking soda, and baking powder until a few streaks of flour remain, then fold in the chocolate and chopped toffee. You can hold back a little of both for the tops. Scoop 16 portions of about 80–85 g, chill overnight, then bake at 175°C for 10–12 minutes and finish at 190°C for 2–3 minutes, until the edges are crisp and the centres just set. Cool briefly on the tray, then sprinkle with flaky salt if you like. Vanilla in the dough was given as 1 tbsp and converted at 13 g; cream as 45 ml, taken as 45 g. The flaky salt is a suggested topping, about 2 g for the batch, not a weight from the recipe. Source: Lisa Kitahara, Okonomi Kitchen.",
       mode: "total",
       defaultYieldGrams: COOKIE_TOTAL_G,
       ingredients: parts.map(function (p) {
@@ -229,8 +230,39 @@
     };
   }
 
+
+  function homemadeToffeeBitsRecipe() {
+    var TOFFEE_TOTAL_G = 317;
+    var parts = [
+      { id: "toffee-butter", name: "Salted butter", grams: 114 },
+      { id: "toffee-brown-sugar", name: "Light brown sugar", grams: 200 },
+      { id: "toffee-salt", name: "Fine salt", grams: 3 },
+      { id: "toffee-vanilla", name: "Vanilla bean paste", grams: 2, optional: true }
+    ];
+    return {
+      id: "homemade-toffee-bits",
+      name: "Homemade Toffee Bits",
+      category: "Baking",
+      source: "About 317 g as mixed; finished weight will be a little less after cooking. https://www.okonomikitchen.com/toffee-bits/",
+      notes:
+        "Melt the butter, then add the brown sugar and salt and whisk until combined. Cook, stirring often, until a candy thermometer reads 149–152°C for classic crunchy bits (a little lower for a less brittle texture, or up to 154°C for extra-hard toffee). If the mixture separates, take it off the heat and whisk it back together, then continue. Take it off the heat, stir in the vanilla if you are using it, pour it onto a lined tray, and let it cool until hard. Chop or crush into small bits. For miso toffee, replace the salt with 2 tbsp white miso paste (or 1 1/2 tbsp light soy sauce) and mix it in with the vanilla off the heat. This is a larger, salt-based formula than the 57 g unsalted butter, 105 g light brown sugar and 30–40 g miso batch written on the Miso Toffee Brown Butter Chocolate Chip Cookies page; to make that cookie dough, use the miso variation and scale this recipe to 160 g. Fine salt was given as 1/2 tsp and converted at 6 g per teaspoon (3 g). Optional vanilla was given as 1/2 tsp and converted at 4 g per teaspoon (2 g). The recipe also works with a dairy-free butter that lists refined coconut oil first. Source: Lisa Kitahara, Okonomi Kitchen.",
+      mode: "total",
+      defaultYieldGrams: TOFFEE_TOTAL_G,
+      ingredients: parts.map(function (p) {
+        return {
+          id: p.id,
+          name: p.name,
+          grams: String(p.grams),
+          percent: (p.grams / TOFFEE_TOTAL_G) * 100,
+          isBase: false,
+          optional: p.optional === true
+        };
+      })
+    };
+  }
+
   function seedRecipes() {
-    return [spiceMixRecipe(), exampleBread(), exampleGarum(), misoToffeeCookiesRecipe()];
+    return [spiceMixRecipe(), exampleBread(), exampleGarum(), misoToffeeCookiesRecipe(), homemadeToffeeBitsRecipe()];
   }
 
   function usedIngredients(recipe) {
@@ -516,6 +548,22 @@
       var cookies = misoToffeeCookiesRecipe();
       if (!next.some(function (r) { return r.id === cookies.id; })) next.push(cookies);
     }
+    if (version < 5) {
+      var toffee = homemadeToffeeBitsRecipe();
+      if (!next.some(function (r) { return r.id === toffee.id; })) next.push(toffee);
+      next = next.map(function (r) {
+        if (r.id !== "miso-toffee-brown-butter-cookies") return r;
+        var official = misoToffeeCookiesRecipe();
+        var notes = r.notes || "";
+        if (notes.indexOf("Make the Homemade Toffee Bits recipe first") !== -1) return r;
+        if (!notes || notes.indexOf("Make the miso toffee first") !== -1) {
+          return Object.assign({}, r, { notes: official.notes });
+        }
+        return Object.assign({}, r, {
+          notes: "Make the Homemade Toffee Bits recipe first (scale it to 160 g). " + notes
+        });
+      });
+    }
     return { recipes: next, seedVersion: SEED_VERSION };
   }
 
@@ -562,6 +610,7 @@
       STORAGE_KEY: STORAGE_KEY,
       spiceMixRecipe: spiceMixRecipe,
       misoToffeeCookiesRecipe: misoToffeeCookiesRecipe,
+      homemadeToffeeBitsRecipe: homemadeToffeeBitsRecipe,
       seedRecipes: seedRecipes,
       parseBackup: parseBackup,
       applySeedMigration: applySeedMigration,
