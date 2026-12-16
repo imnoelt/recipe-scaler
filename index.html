@@ -39,8 +39,16 @@
     <label>Recipe<select id="recipeSelect"></select></label>
     <div class="row actions">
       <button id="newRecipe" class="primary">New recipe</button>
-      <button id="deleteRecipe" class="danger">Delete recipe</button>
+      <button id="editRecipe">Edit recipe</button>
     </div>
+  </section>
+
+  <section class="card readview" id="readHead">
+    <div class="readtitle">
+      <h2 id="readName"></h2>
+      <span id="readCategory" class="chip"></span>
+    </div>
+    <p id="readSource" class="note"></p>
   </section>
 
   <section class="card">
@@ -69,8 +77,17 @@
     <table id="out"><thead><tr><th>Ingredient</th><th class="r">%</th><th class="r">Weight</th></tr></thead><tbody></tbody></table>
   </section>
 
-  <section class="card">
-    <h2>Formula</h2>
+  <section class="card readview" id="readNotesCard">
+    <h2>Method and notes</h2>
+    <p id="readNotes" class="notes"></p>
+  </section>
+
+  <section class="card editonly" id="formulaCard">
+    <div class="editbar">
+      <h2>Edit formula</h2>
+      <button id="doneEditTop" class="primary">Done</button>
+    </div>
+    <p class="note">Changes save automatically.</p>
     <label>Name<input id="recipeName"></label>
     <label>Category<input id="recipeCategory" list="categoryList" placeholder="e.g. Spice mixes, Bread, Ferments"></label>
     <datalist id="categoryList"></datalist>
@@ -87,6 +104,10 @@
     <div id="ings"></div>
     <button id="addIng">Add ingredient</button>
     <label>Method and notes<textarea id="recipeNotes" rows="6"></textarea></label>
+    <div class="row actions editfoot">
+      <button id="doneEdit" class="primary">Done</button>
+      <button id="deleteRecipe" class="danger">Delete recipe</button>
+    </div>
   </section>
 
   <details class="card">

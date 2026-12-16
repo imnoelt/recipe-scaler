@@ -646,7 +646,8 @@
     anchorAmount: "1000",
     anchorUnit: "g",
     batches: "1",
-    loss: "0"
+    loss: "0",
+    editing: false
   };
 
   function current() {
@@ -680,6 +681,7 @@
 
   function chooseRecipe(id) {
     state.selectedId = id;
+    state.editing = false;
     var recipe = state.recipes.find(function (r) { return r.id === id; });
     if (recipe) {
       if (recipe.defaultYieldGrams) state.yieldAmount = defaultYieldFor(recipe);
@@ -978,6 +980,27 @@
     tbody.innerHTML = rows;
   }
 
+  function renderMode() {
+    var recipe = current() || {};
+    var editing = !!state.editing;
+    document.body.classList.toggle("editing", editing);
+    el("readName").textContent = (recipe.name || "").trim() || "Untitled recipe";
+    var cat = el("readCategory");
+    cat.textContent = categoryOf(recipe) || "Uncategorised";
+    el("readSource").textContent = recipe.source || "";
+    var notes = String(recipe.notes || "").trim();
+    el("readNotes").textContent = notes || "No method or notes yet. Tap Edit recipe to add them.";
+    el("readNotes").classList.toggle("note", !notes);
+    el("readNotesCard").hidden = false;
+  }
+
+  function setEditing(on) {
+    state.editing = !!on;
+    render();
+    if (!on && document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    window.scrollTo(0, 0);
+  }
+
   function renderBackup() {
     var json = JSON.stringify(
       { version: 1, seedVersion: state.seedVersion, recipes: state.recipes, selectedId: state.selectedId },
@@ -1000,6 +1023,7 @@
       state.selectedId = recipe.id;
     }
     renderSelects();
+    renderMode();
     renderFormula();
     renderScale();
     renderBackup();
@@ -1022,6 +1046,7 @@
     el("recipeSelect").addEventListener("change", function (e) { chooseRecipe(e.target.value); });
     el("categoryFilter").addEventListener("change", function (e) {
       state.categoryFilter = e.target.value;
+      state.editing = false;
       render();
     });
     el("newRecipe").addEventListener("click", function () {
@@ -1030,9 +1055,15 @@
       state.selectedId = recipe.id;
       state.yieldAmount = "1000";
       if (recipe.ingredients[0]) state.anchorId = recipe.ingredients[0].id;
+      state.categoryFilter = "__all__";
+      state.editing = true;
       persist();
       render();
+      window.scrollTo(0, 0);
     });
+    el("editRecipe").addEventListener("click", function () { setEditing(true); });
+    el("doneEdit").addEventListener("click", function () { setEditing(false); });
+    el("doneEditTop").addEventListener("click", function () { setEditing(false); });
     el("deleteRecipe").addEventListener("click", function () {
       var recipe = current();
       var label = (recipe && recipe.name && recipe.name.trim()) || "this recipe";
@@ -1040,12 +1071,14 @@
         ? "Delete “" + label + "”? This cannot be undone on this device."
         : "Delete “" + label + "”? This is your only recipe, so it will be replaced with a blank one.";
       if (!window.confirm(msg)) return;
+      state.editing = false;
       var remaining = state.recipes.filter(function (r) { return r.id !== state.selectedId; });
       if (remaining.length === 0) {
         var fresh = blankRecipe();
         state.recipes = [fresh];
         state.selectedId = fresh.id;
         state.yieldAmount = "1000";
+        state.editing = true;
         if (fresh.ingredients[0]) state.anchorId = fresh.ingredients[0].id;
       } else {
         var index = state.recipes.findIndex(function (r) { return r.id === state.selectedId; });
@@ -1246,6 +1279,7 @@
       var recipe = current();
       if (recipe && recipe.defaultYieldGrams) state.yieldAmount = defaultYieldFor(recipe);
       persist();
+      state.editing = false;
       note.textContent = "Recipes imported.";
       render();
     });
@@ -1257,6 +1291,7 @@
       state.recipes = seeds.concat(kept);
       state.seedVersion = SEED_VERSION;
       state.selectedId = seeds[0].id;
+      state.editing = false;
       state.yieldAmount = defaultYieldFor(seeds[0]);
       persist();
       el("importNote").dataset.keep = "1";
