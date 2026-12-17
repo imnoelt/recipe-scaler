@@ -426,6 +426,225 @@
     });
   }
 
+  /* ---------- units: cups, spoons, ml, L, pieces -> grams ----------
+     Volume standard: 1 US cup = 240 ml, 1 tbsp = 15 ml, 1 tsp = 5 ml.
+     gPerCup values below are grams per 240 ml cup. */
+  var CUP_ML = 240;
+  var UNITS = {
+    g: { kind: "mass", label: "g" },
+    kg: { kind: "mass", label: "kg" },
+    cup: { kind: "volume", ml: 240, one: "cup", many: "cups" },
+    tbsp: { kind: "volume", ml: 15, one: "tbsp", many: "tbsp" },
+    tsp: { kind: "volume", ml: 5, one: "tsp", many: "tsp" },
+    ml: { kind: "volume", ml: 1, one: "ml", many: "ml" },
+    L: { kind: "volume", ml: 1000, one: "L", many: "L" },
+    each: { kind: "count", one: "pc", many: "pcs" }
+  };
+  var UNIT_ORDER = ["g", "kg", "cup", "tbsp", "tsp", "ml", "L", "each"];
+
+  /* Ordered: first matching entry wins, so specific names come before generic ones. */
+  var VOLUME_TABLE = [
+    { key: "bread flour", label: "bread flour", gPerCup: 127, aliases: ["bread flour", "strong flour", "strong white flour", "strong bread flour"] },
+    { key: "all-purpose flour", label: "all-purpose flour", gPerCup: 120, aliases: ["all purpose flour", "all-purpose flour", "plain flour", "ap flour", "flour"] },
+    { key: "dark brown sugar", label: "dark brown sugar, packed", gPerCup: 220, aliases: ["dark brown sugar", "dark muscovado", "muscovado"] },
+    { key: "light brown sugar", label: "light brown sugar, packed", gPerCup: 220, aliases: ["light brown sugar", "brown sugar", "soft brown sugar", "light muscovado"] },
+    { key: "icing sugar", label: "icing sugar", gPerCup: 120, aliases: ["icing sugar", "powdered sugar", "confectioners sugar", "confectioner's sugar", "confectioners' sugar"] },
+    { key: "granulated sugar", label: "granulated sugar", gPerCup: 200, aliases: ["granulated sugar", "caster sugar", "castor sugar", "white sugar", "sugar"] },
+    { key: "butter", label: "butter", gPerCup: 227, aliases: ["butter", "unsalted butter", "salted butter"] },
+    { key: "water", label: "water", gPerCup: 240, aliases: ["water"] },
+    { key: "milk", label: "milk", gPerCup: 240, aliases: ["milk", "whole milk", "full cream milk", "full-cream milk"] },
+    { key: "cream", label: "cream", gPerCup: 240, aliases: ["cream", "heavy cream", "double cream", "whipping cream", "thickened cream", "single cream"] },
+    { key: "oil", label: "oil", gPerCup: 218, aliases: ["oil", "olive oil", "vegetable oil", "canola oil", "rapeseed oil", "sunflower oil", "neutral oil", "grapeseed oil", "coconut oil"] },
+    { key: "honey", label: "honey", gPerCup: 340, aliases: ["honey"] },
+    { key: "cocoa powder", label: "cocoa powder", gPerCup: 85, aliases: ["cocoa powder", "cocoa", "cacao powder", "unsweetened cocoa"] },
+    { key: "kosher salt", label: "kosher salt (Diamond Crystal)", gPerCup: 145, aliases: ["kosher salt", "diamond crystal"] },
+    { key: "fine salt", label: "fine salt", gPerCup: 290, aliases: ["fine salt", "table salt", "fine sea salt", "salt", "sea salt"] },
+    { key: "rolled oats", label: "rolled oats", gPerCup: 90, aliases: ["rolled oats", "oats", "porridge oats", "old fashioned oats", "old-fashioned oats"] },
+    { key: "rice", label: "uncooked rice", gPerCup: 185, aliases: ["rice", "white rice", "jasmine rice", "long grain rice", "short grain rice", "sushi rice", "uncooked rice"] },
+    { key: "chocolate chips", label: "chocolate chips", gPerCup: 170, aliases: ["chocolate chips", "choc chips", "chocolate chips semi sweet", "semi sweet chocolate chips"] },
+    { key: "miso", label: "miso paste", gPerCup: 275, aliases: ["miso", "miso paste", "white miso", "red miso", "shiro miso", "aka miso"] },
+    { key: "soy sauce", label: "soy sauce", gPerCup: 255, aliases: ["soy sauce", "soya sauce", "shoyu", "light soy sauce", "dark soy sauce", "tamari"] }
+  ];
+
+  var PIECE_TABLE = [
+    { key: "egg yolk", label: "egg yolk", gEach: 18, aliases: ["egg yolk", "egg yolks", "yolk", "yolks"] },
+    { key: "egg white", label: "egg white", gEach: 33, aliases: ["egg white", "egg whites", "white", "whites"] },
+    { key: "egg", label: "large egg, without shell", gEach: 50, aliases: ["egg", "eggs", "large egg", "large eggs", "whole egg", "whole eggs"] },
+    { key: "garlic clove", label: "garlic clove", gEach: 5, aliases: ["garlic", "garlic clove", "garlic cloves", "clove of garlic", "cloves of garlic"] },
+    { key: "lemon", label: "lemon", gEach: 60, aliases: ["lemon", "lemons"] },
+    { key: "lime", label: "lime", gEach: 45, aliases: ["lime", "limes"] },
+    { key: "shallot", label: "shallot", gEach: 30, aliases: ["shallot", "shallots", "eschalot", "eschalots"] },
+    { key: "onion", label: "medium onion", gEach: 150, aliases: ["onion", "onions", "brown onion", "yellow onion"] }
+  ];
+
+  function normalizeName(name) {
+    return String(name || "")
+      .toLowerCase()
+      .replace(/[(),.:;]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function singularize(word) {
+    if (/ies$/.test(word)) return word.slice(0, -3) + "y";
+    if (/(ches|shes|xes)$/.test(word)) return word.slice(0, -2);
+    if (/[^s]s$/.test(word)) return word.slice(0, -1);
+    return word;
+  }
+
+  function nameHasAlias(norm, alias) {
+    var a = normalizeName(alias);
+    if (!a) return false;
+    var hay = " " + norm + " ";
+    if (hay.indexOf(" " + a + " ") !== -1) return true;
+    var sing = norm.split(" ").map(singularize).join(" ");
+    return (" " + sing + " ").indexOf(" " + a + " ") !== -1;
+  }
+
+  function lookupTable(name, unit) {
+    var kind = UNITS[unit] && UNITS[unit].kind;
+    var table = kind === "count" ? PIECE_TABLE : kind === "volume" ? VOLUME_TABLE : null;
+    if (!table) return null;
+    var norm = normalizeName(name);
+    if (!norm) return null;
+    for (var i = 0; i < table.length; i++) {
+      var entry = table[i];
+      for (var j = 0; j < entry.aliases.length; j++) {
+        if (nameHasAlias(norm, entry.aliases[j])) return entry;
+      }
+    }
+    return null;
+  }
+
+  function memoryKey(name, unit) {
+    var kind = UNITS[unit] && UNITS[unit].kind;
+    var norm = normalizeName(name);
+    if (!norm || (kind !== "volume" && kind !== "count")) return "";
+    return kind + ":" + norm;
+  }
+
+  /* Accepts 2, 1.5, 1,5, 1/2, 1 1/2, 1½, ½. Returns null if not a number. */
+  function parseAmount(raw) {
+    if (raw == null) return null;
+    if (typeof raw === "number") return isFinite(raw) ? raw : null;
+    var s = String(raw).trim();
+    if (!s) return null;
+    var fracChars = { "½": "1/2", "⅓": "1/3", "⅔": "2/3", "¼": "1/4", "¾": "3/4", "⅛": "1/8", "⅜": "3/8", "⅝": "5/8", "⅞": "7/8" };
+    s = s.replace(/[½⅓⅔¼¾⅛⅜⅝⅞]/g, function (ch, idx) {
+      var prev = s.charAt(idx - 1);
+      return (/\d/.test(prev) ? " " : "") + fracChars[ch];
+    }).replace(/,/g, ".").trim();
+    var m = s.match(/^(\d+(?:\.\d+)?)\s+(\d+)\s*\/\s*(\d+)$/);
+    if (m) {
+      var d = Number(m[3]);
+      return d ? Number(m[1]) + Number(m[2]) / d : null;
+    }
+    m = s.match(/^(\d+)\s*\/\s*(\d+)$/);
+    if (m) {
+      var den = Number(m[2]);
+      return den ? Number(m[1]) / den : null;
+    }
+    if (/^\d*\.?\d+$/.test(s)) return Number(s);
+    return null;
+  }
+
+  function unitOf(ing) {
+    var u = ing && typeof ing.unit === "string" ? ing.unit : "g";
+    if (u === "l") u = "L";
+    return UNITS[u] ? u : "g";
+  }
+
+  function isOriginalUnit(ing) {
+    return unitOf(ing) !== "g";
+  }
+
+  /* Grams for one of this unit, from memory first, then the built-in table. */
+  function gramsPerUnit(name, unit, memory) {
+    var def = UNITS[unit];
+    if (!def) return null;
+    if (def.kind === "mass") return { per: unit === "kg" ? 1000 : 1, source: "mass", label: unit };
+    var key = memoryKey(name, unit);
+    if (memory && key && typeof memory[key] === "number" && memory[key] > 0) {
+      /* Volume memory is stored as grams per ml, so it works for cups, spoons, ml and L. */
+      var memPer = def.kind === "count" ? memory[key] : memory[key] * def.ml;
+      return { per: memPer, source: "memory", label: "remembered" };
+    }
+    var hit = lookupTable(name, unit);
+    if (!hit) return null;
+    if (def.kind === "count") return { per: hit.gEach, source: "table", label: hit.label };
+    return { per: (hit.gPerCup / CUP_ML) * def.ml, source: "table", label: hit.label };
+  }
+
+  function roundConv(g) {
+    return Math.round(g * 100) / 100;
+  }
+
+  /* Recompute an ingredient's grams from its amount and unit, unless the
+     gram weight was overridden by hand. */
+  function convertIngredient(ing, memory) {
+    var unit = unitOf(ing);
+    if (unit === "g") return ing;
+    if (ing.gramsOverride) return ing;
+    var amount = parseAmount(ing.amount);
+    var per = gramsPerUnit(ing.name, unit, memory);
+    if (amount == null && !String(ing.amount || "").trim() && gramsOf(ing) > 0) {
+      /* Just switched from grams and no amount typed yet: keep the weight. */
+      return Object.assign({}, ing, { convSource: per ? per.source : "" });
+    }
+    if (!(amount > 0) || !per) {
+      return Object.assign({}, ing, { grams: "", convSource: per ? per.source : "" });
+    }
+    return Object.assign({}, ing, { grams: trimNum(roundConv(amount * per.per)), convSource: per.source });
+  }
+
+  function convertRecipe(recipe, memory) {
+    return Object.assign({}, recipe, {
+      ingredients: recipe.ingredients.map(function (i) { return convertIngredient(i, memory); })
+    });
+  }
+
+  var NICE_FRACTIONS = [[1 / 8, "⅛"], [1 / 4, "¼"], [1 / 3, "⅓"], [3 / 8, "⅜"], [1 / 2, "½"], [5 / 8, "⅝"], [2 / 3, "⅔"], [3 / 4, "¾"], [7 / 8, "⅞"]];
+
+  function formatAmount(n) {
+    if (!isFinite(n) || n <= 0) return "";
+    var whole = Math.floor(n + 1e-9);
+    var rest = n - whole;
+    if (rest < 0.01) return String(whole);
+    for (var i = 0; i < NICE_FRACTIONS.length; i++) {
+      if (Math.abs(rest - NICE_FRACTIONS[i][0]) < 0.015) {
+        return (whole ? whole + " " : "") + NICE_FRACTIONS[i][1];
+      }
+    }
+    return trimNum(Math.round(n * 100) / 100);
+  }
+
+  /* Scaled original measure, e.g. "1 ½ cups". The scale ratio comes from the
+     scaled grams over the entered grams, so overrides, batches and loss all apply. */
+  function scaledMeasure(ing, scaledGrams) {
+    var unit = unitOf(ing);
+    if (unit === "g") return "";
+    var amount = parseAmount(ing.amount);
+    var base = gramsOf(ing);
+    if (!(amount > 0) || !(base > 0) || !(scaledGrams > 0)) return "";
+    var def = UNITS[unit];
+    var scaled = amount * (scaledGrams / base);
+    var shownUnit = unit;
+    if (unit === "ml" && scaled >= 1000) { scaled = scaled / 1000; shownUnit = "L"; }
+    if (unit === "L" && scaled < 1) { scaled = scaled * 1000; shownUnit = "ml"; }
+    def = UNITS[shownUnit];
+    var text;
+    if (def.kind === "volume" && (shownUnit === "ml" || shownUnit === "L")) {
+      text = trimNum(Math.round(scaled * 10) / 10);
+    } else if (def.kind === "count" && Math.abs(scaled - Math.round(scaled)) > 0.05 && Math.abs(scaled * 2 - Math.round(scaled * 2)) > 0.05) {
+      text = trimNum(Math.round(scaled * 100) / 100);
+    } else {
+      text = formatAmount(scaled);
+    }
+    if (!text) return "";
+    var plural = Math.abs(scaled - 1) > 0.001 && !(def.kind === "volume" && scaled < 1);
+    return text + " " + (plural ? def.many : def.one);
+  }
+
   function gramsOf(ing) {
     var n = parseNum(ing.grams);
     return n != null && n > 0 ? n : 0;
@@ -613,7 +832,7 @@
     else if (typeof value.percent === "string") percent = value.percent;
     else percent = "";
     var id = typeof value.id === "string" && value.id ? value.id : "ing-" + index + "-" + newId();
-    return {
+    var out = {
       id: id,
       name: typeof value.name === "string" ? value.name : "",
       percent: percent,
@@ -621,6 +840,13 @@
       optional: value.optional === true,
       grams: typeof value.grams === "string" || typeof value.grams === "number" ? String(value.grams) : ""
     };
+    var unit = typeof value.unit === "string" ? (value.unit === "l" ? "L" : value.unit) : "g";
+    if (UNITS[unit] && unit !== "g") {
+      out.unit = unit;
+      out.amount = typeof value.amount === "string" || typeof value.amount === "number" ? String(value.amount) : "";
+      out.gramsOverride = value.gramsOverride === true;
+    }
+    return out;
   }
 
   function parseRecipe(value, index) {
@@ -663,6 +889,16 @@
     });
   }
 
+  function cleanMeasures(value) {
+    var out = {};
+    if (!isRecord(value)) return out;
+    Object.keys(value).forEach(function (k) {
+      var n = typeof value[k] === "number" ? value[k] : parseNum(value[k]);
+      if (/^(volume|count):.+/.test(k) && n != null && n > 0) out[k] = n;
+    });
+    return out;
+  }
+
   function parseBackup(raw) {
     try {
       var data = typeof raw === "string" ? JSON.parse(raw) : raw;
@@ -676,7 +912,8 @@
       if (recipes.length === 0) return null;
       var selectedId = isRecord(data) && typeof data.selectedId === "string" ? data.selectedId : undefined;
       var seedVersion = isRecord(data) && typeof data.seedVersion === "number" ? data.seedVersion : 0;
-      return { recipes: recipes, selectedId: selectedId, seedVersion: seedVersion };
+      var measures = isRecord(data) && isRecord(data.measures) ? cleanMeasures(data.measures) : null;
+      return { recipes: recipes, selectedId: selectedId, seedVersion: seedVersion, measures: measures };
     } catch (e) {
       return null;
     }
@@ -737,7 +974,7 @@
       var raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
         var seeds = seedRecipes();
-        return { recipes: seeds, selectedId: seeds[0].id, seedVersion: SEED_VERSION, storageOk: true };
+        return { recipes: seeds, selectedId: seeds[0].id, seedVersion: SEED_VERSION, storageOk: true, measures: {} };
       }
       var parsed = parseBackup(raw);
       if (!parsed) {
@@ -753,7 +990,8 @@
         recipes: migrated.recipes,
         selectedId: selectedId,
         seedVersion: migrated.seedVersion,
-        storageOk: true
+        storageOk: true,
+        measures: parsed.measures || {}
       };
     } catch (e) {
       var fallback = seedRecipes();
@@ -790,6 +1028,14 @@
       sumMainPercents: sumMainPercents,
       applyGrams: applyGrams,
       fillGramsFromPercents: fillGramsFromPercents,
+      parseAmount: parseAmount,
+      gramsPerUnit: gramsPerUnit,
+      convertIngredient: convertIngredient,
+      scaledMeasure: scaledMeasure,
+      lookupTable: lookupTable,
+      memoryKey: memoryKey,
+      VOLUME_TABLE: VOLUME_TABLE,
+      PIECE_TABLE: PIECE_TABLE,
       parseRecipe: parseRecipe,
       SPICE_TOTAL_G: SPICE_TOTAL_G,
       SPICE_PARTS: SPICE_PARTS
@@ -803,6 +1049,7 @@
     selectedId: boot.selectedId,
     seedVersion: boot.seedVersion,
     storageOk: boot.storageOk,
+    measures: boot.measures || {},
     categoryFilter: "__all__",
     scaleMode: "yield",
     yieldAmount: defaultYieldFor(boot.recipes.find(function (r) { return r.id === boot.selectedId; }) || boot.recipes[0]),
@@ -827,7 +1074,8 @@
           version: 1,
           seedVersion: state.seedVersion,
           recipes: state.recipes,
-          selectedId: state.selectedId
+          selectedId: state.selectedId,
+          measures: state.measures || {}
         })
       );
       state.storageOk = true;
@@ -993,6 +1241,53 @@
     if (state.anchorId) anchor.value = state.anchorId;
   }
 
+  function unitWord(unit, amount) {
+    var def = UNITS[unit];
+    if (unit === "each") return Math.abs((amount || 0) - 1) < 1e-9 ? "piece" : "pieces";
+    if (def.kind === "volume") return Math.abs((amount || 0) - 1) > 1e-9 && amount > 1 ? def.many : def.one;
+    return def.label;
+  }
+
+  function conversionHtml(ing) {
+    var unit = unitOf(ing);
+    var amount = parseAmount(ing.amount);
+    var grams = gramsOf(ing);
+    var per = gramsPerUnit(ing.name, unit, state.measures);
+    var hint = "";
+    var needsInput = false;
+    if (unit === "kg") {
+      hint = "1 kg = 1000 g";
+    } else if (ing.gramsOverride && grams > 0) {
+      hint = "Your weight" + (amount > 0 ? " for " + escapeHtml(String(ing.amount).trim()) + " " + unitWord(unit, amount) : "");
+      var tableOnly = unit === "kg" ? null : gramsPerUnit(ing.name, unit, null);
+      if (tableOnly) hint += ' · <button type="button" class="link" data-ing="' + escapeAttr(ing.id) + '" data-field="resetconv">Use table (' + escapeHtml(formatConv(amount > 0 ? amount * tableOnly.per : tableOnly.per)) + ")</button>";
+      else hint += ' · <button type="button" class="link" data-ing="' + escapeAttr(ing.id) + '" data-field="resetconv">Forget</button>';
+    } else if (per && amount > 0) {
+      hint = escapeHtml(formatConv(per.per)) + " per " + unitWord(unit, 1) + (per.source === "memory" ? ", remembered" : " (" + escapeHtml(per.label) + ")");
+    } else if (per) {
+      hint = "Enter an amount";
+    } else if (String(ing.amount || "").trim() && amount == null) {
+      hint = "Amount not understood. Try 1, 1/2 or 1 1/2.";
+    } else {
+      needsInput = !(grams > 0);
+      hint = "Not in the table" + (String(ing.name || "").trim() ? " for “" + escapeHtml(ing.name.trim()) + "”" : "") + ". Enter the gram weight" + (amount > 0 ? " for " + escapeHtml(String(ing.amount).trim()) + " " + unitWord(unit, amount) : "") + "; it will be remembered.";
+    }
+    var pct = grams > 0 ? formatPercent(percentOf(ing)) : "—";
+    return (
+      '<label class="convg' + (needsInput ? " need" : "") + '"><span>=</span>' +
+        '<input data-ing="' + escapeAttr(ing.id) + '" data-field="convgrams" inputmode="decimal" placeholder="grams" value="' + escapeAttr(ing.grams || "") + '" aria-label="Weight in grams">' +
+        "<span>g</span></label>" +
+      '<span class="pv">' + escapeHtml(pct) + "</span>" +
+      '<span class="convhint' + (needsInput ? " need" : "") + '">' + hint + "</span>"
+    );
+  }
+
+  function formatConv(g) {
+    if (!isFinite(g)) return "";
+    var r = Math.round(g * 10) / 10;
+    return trimNum(r) + " g";
+  }
+
   function renderFormula() {
     var recipe = current();
     if (!recipe) return;
@@ -1010,7 +1305,7 @@
     var gMain = mainList(recipe.ingredients).reduce(function (s, i) { return s + gramsOf(i); }, 0);
     var gOpt = optionalList(recipe.ingredients).reduce(function (s, i) { return s + gramsOf(i); }, 0);
     el("gramsNote").textContent = gramsEntry
-      ? "Type each weight in grams; the % is worked out for you. Original yield (required ingredients): " + formatGrams(gMain) + (gMain > 0 ? ", used as the default yield when you open this recipe." : ".") + (gOpt > 0 ? " Optional extras: " + formatGrams(gOpt) + "." : "")
+      ? "Type each amount in grams, or pick a unit such as cups, tbsp, tsp, ml, L or pcs and the app converts it to grams. The % is worked out from the grams. Original yield (required ingredients): " + formatGrams(gMain) + (gMain > 0 ? ", used as the default yield when you open this recipe." : ".") + (gOpt > 0 ? " Optional extras: " + formatGrams(gOpt) + "." : "")
       : "";
 
     var sum = sumMainPercents(recipe.ingredients);
@@ -1049,25 +1344,46 @@
     var selEnd = active && typeof active.selectionEnd === "number" ? active.selectionEnd : null;
 
     box.innerHTML = recipe.ingredients.map(function (ing) {
+      var unit = unitOf(ing);
       var flags = '<div class="flags"><label><input type="checkbox" data-ing="' + escapeAttr(ing.id) + '" data-field="optional"' + (isOptional(ing) ? " checked" : "") + "> Optional</label>";
       if (recipe.mode === "bakers") {
         flags += '<label><input type="checkbox" data-ing="' + escapeAttr(ing.id) + '" data-field="base"' + (ing.isBase ? " checked" : "") + (isOptional(ing) ? " disabled" : "") + "> Base (100%)</label>";
       }
       flags += "</div>";
+      var body;
+      if (!gramsEntry) {
+        body =
+          '<input data-ing="' + escapeAttr(ing.id) + '" data-field="percent" inputmode="decimal" placeholder="%" value="' + escapeAttr(formatPercentField(ing.percent)) + '" aria-label="Percent">' +
+          '<button type="button" data-ing="' + escapeAttr(ing.id) + '" data-field="remove"' + (recipe.ingredients.length <= 1 ? " disabled" : "") + ">Remove</button>";
+      } else {
+        var unitSel = '<select data-ing="' + escapeAttr(ing.id) + '" data-field="unit" aria-label="Unit">' +
+          UNIT_ORDER.map(function (u) {
+            return '<option value="' + u + '"' + (u === unit ? " selected" : "") + ">" + (u === "each" ? "pcs" : u) + "</option>";
+          }).join("") + "</select>";
+        if (unit === "g") {
+          body =
+            '<input data-ing="' + escapeAttr(ing.id) + '" data-field="grams" inputmode="decimal" placeholder="g" value="' + escapeAttr(ing.grams || "") + '" aria-label="Grams">' +
+            unitSel +
+            '<span class="pv">' + (gramsOf(ing) > 0 ? escapeHtml(formatPercent(percentOf(ing))) : "—") + "</span>" +
+            '<button type="button" data-ing="' + escapeAttr(ing.id) + '" data-field="remove"' + (recipe.ingredients.length <= 1 ? " disabled" : "") + ">Remove</button>";
+        } else {
+          body =
+            '<input data-ing="' + escapeAttr(ing.id) + '" data-field="amount" inputmode="text" placeholder="e.g. 1 1/2" value="' + escapeAttr(ing.amount || "") + '" aria-label="Amount">' +
+            unitSel +
+            '<button type="button" data-ing="' + escapeAttr(ing.id) + '" data-field="remove"' + (recipe.ingredients.length <= 1 ? " disabled" : "") + ">Remove</button>" +
+            '<div class="conv">' + conversionHtml(ing) + "</div>";
+        }
+      }
       return (
-        '<div class="ing' + (gramsEntry ? " g" : "") + '">' +
+        '<div class="ing' + (gramsEntry ? " g" : "") + (gramsEntry && unit !== "g" ? " u" : "") + '">' +
           '<input data-ing="' + escapeAttr(ing.id) + '" data-field="name" placeholder="Ingredient" value="' + escapeAttr(ing.name || "") + '" aria-label="Ingredient name">' +
-          (gramsEntry
-            ? '<input data-ing="' + escapeAttr(ing.id) + '" data-field="grams" inputmode="decimal" placeholder="g" value="' + escapeAttr(ing.grams || "") + '" aria-label="Grams">' +
-              '<span class="pv">' + (gramsOf(ing) > 0 ? escapeHtml(formatPercent(percentOf(ing))) : "—") + "</span>"
-            : '<input data-ing="' + escapeAttr(ing.id) + '" data-field="percent" inputmode="decimal" placeholder="%" value="' + escapeAttr(formatPercentField(ing.percent)) + '" aria-label="Percent">') +
-          '<button type="button" data-ing="' + escapeAttr(ing.id) + '" data-field="remove"' + (recipe.ingredients.length <= 1 ? " disabled" : "") + ">Remove</button>" +
+          body +
           flags +
         "</div>"
       );
     }).join("");
 
-    if (activeIng && activeId && (activeId === "name" || activeId === "percent" || activeId === "grams")) {
+    if (activeIng && activeId && (activeId === "name" || activeId === "percent" || activeId === "grams" || activeId === "amount" || activeId === "convgrams")) {
       var again = box.querySelector('[data-ing="' + cssEscape(activeIng) + '"][data-field="' + cssEscape(activeId) + '"]');
       if (again) {
         again.focus();
@@ -1129,11 +1445,15 @@
     }
     note.textContent = bits.join(" · ");
 
+    var ingById = {};
+    recipe.ingredients.forEach(function (i) { ingById[i.id] = i; });
     function rowHtml(row) {
       var label = row.name;
       if (row.isBase) label += " (base)";
       if (row.optional) label += " (optional)";
-      return "<tr" + (row.optional ? " class=\"opt\"" : "") + "><td>" + escapeHtml(label) + "</td><td class=\"r\">" + escapeHtml(formatPercent(row.percent)) + "</td><td class=\"r\">" + escapeHtml(formatGrams(row.grams)) + "</td></tr>";
+      var ing = ingById[row.id];
+      var measure = ing && recipe.entry === "grams" ? scaledMeasure(ing, row.grams) : "";
+      return "<tr" + (row.optional ? " class=\"opt\"" : "") + "><td>" + escapeHtml(label) + "</td><td class=\"r\">" + escapeHtml(formatPercent(row.percent)) + "</td><td class=\"r\">" + escapeHtml(formatGrams(row.grams)) + (measure ? "<span class=\"meas\">" + escapeHtml(measure) + "</span>" : "") + "</td></tr>";
     }
     var rows = mainRows.map(rowHtml).join("");
     rows += "<tr class=\"sub" + (optRows.length ? "" : " total") + "\"><td>" + (optRows.length ? "Total" : "Total") + "</td><td class=\"r\">" + escapeHtml(formatPercent(sum)) + "</td><td class=\"r\">" + escapeHtml(formatGrams(roundedMain)) + "</td></tr>";
@@ -1168,7 +1488,7 @@
 
   function renderBackup() {
     var json = JSON.stringify(
-      { version: 1, seedVersion: state.seedVersion, recipes: state.recipes, selectedId: state.selectedId },
+      { version: 1, seedVersion: state.seedVersion, recipes: state.recipes, selectedId: state.selectedId, measures: state.measures || {} },
       null,
       2
     );
@@ -1205,6 +1525,98 @@
   function cssEscape(s) {
     if (window.CSS && CSS.escape) return CSS.escape(s);
     return String(s).replace(/"/g, "\\\"");
+  }
+
+  function rememberMeasure(ing) {
+    var unit = unitOf(ing);
+    var key = memoryKey(ing.name, unit);
+    var amount = parseAmount(ing.amount);
+    var grams = gramsOf(ing);
+    if (!key || !(amount > 0) || !(grams > 0)) return;
+    var def = UNITS[unit];
+    var per = def.kind === "count" ? grams / amount : grams / (amount * def.ml);
+    if (per > 0) state.measures[key] = Math.round(per * 1e6) / 1e6;
+  }
+
+  function refreshAfterGrams() {
+    var rr = current();
+    if (rr && rr.defaultYieldGrams) state.yieldAmount = defaultYieldFor(rr);
+    persist();
+    render();
+  }
+
+  function mapIngredient(id, fn) {
+    state.recipes = state.recipes.map(function (r) {
+      if (r.id !== state.selectedId) return r;
+      var next = Object.assign({}, r, {
+        ingredients: r.ingredients.map(function (i) { return i.id === id ? fn(i) : i; })
+      });
+      return r.entry === "grams" ? applyGrams(next) : next;
+    });
+  }
+
+  function handleUnitInput(id, field, value) {
+    mapIngredient(id, function (ing) {
+      if (field === "amount") {
+        var changed = Object.assign({}, ing, { amount: value });
+        if (ing.gramsOverride && unitOf(ing) !== "kg") {
+          /* Keep the hand-entered weight in proportion to the new amount. */
+          var oldA = parseAmount(ing.amount);
+          var newA = parseAmount(value);
+          var oldG = gramsOf(ing);
+          if (oldA > 0 && newA > 0 && oldG > 0) {
+            changed.grams = trimNum(roundConv(oldG * newA / oldA));
+            return changed;
+          }
+          if (newA > 0 && oldG > 0 && !(oldA > 0)) {
+            rememberMeasure(changed);
+            return changed;
+          }
+        }
+        return convertIngredient(changed, state.measures);
+      }
+      if (field === "convgrams") {
+        var unit = unitOf(ing);
+        if (unit === "kg") return Object.assign({}, ing, { grams: value });
+        var next = Object.assign({}, ing, { grams: value, gramsOverride: String(value).trim() !== "" });
+        if (next.gramsOverride) rememberMeasure(next);
+        else next = convertIngredient(next, state.measures);
+        return next;
+      }
+      /* name changed: re-convert unless the weight was typed by hand */
+      var renamed = Object.assign({}, ing, { name: value });
+      return isOriginalUnit(renamed) ? convertIngredient(renamed, state.measures) : renamed;
+    });
+    if (field === "name") {
+      persist();
+      render();
+      return;
+    }
+    refreshAfterGrams();
+  }
+
+  function changeUnit(id, unit) {
+    if (!UNITS[unit]) return;
+    mapIngredient(id, function (ing) {
+      var prev = unitOf(ing);
+      if (unit === prev) return ing;
+      if (unit === "g") {
+        var copy = Object.assign({}, ing);
+        delete copy.unit; delete copy.amount; delete copy.gramsOverride; delete copy.convSource;
+        return copy;
+      }
+      var next = Object.assign({}, ing, { unit: unit });
+      if (prev === "g") {
+        /* Coming from grams: keep the gram weight, show it as the amount if grams. */
+        next.amount = "";
+        next.gramsOverride = false;
+        return next;
+      }
+      /* Between units: keep the amount text and convert again from the table or memory. */
+      next.gramsOverride = false;
+      return convertIngredient(next, state.measures);
+    });
+    refreshAfterGrams();
   }
 
   function bind() {
@@ -1306,8 +1718,12 @@
       var t = e.target;
       var id = t.getAttribute("data-ing");
       var field = t.getAttribute("data-field");
-      if (!id || (field !== "name" && field !== "percent" && field !== "grams")) return;
+      if (!id || (field !== "name" && field !== "percent" && field !== "grams" && field !== "amount" && field !== "convgrams")) return;
       var value = t.value;
+      if (field === "amount" || field === "convgrams" || field === "name") {
+        handleUnitInput(id, field, value);
+        return;
+      }
       state.recipes = state.recipes.map(function (r) {
         if (r.id !== state.selectedId) return r;
         return Object.assign({}, r, {
@@ -1370,6 +1786,10 @@
       var field = t.getAttribute("data-field");
       var id = t.getAttribute("data-ing");
       if (!id) return;
+      if (field === "unit") {
+        changeUnit(id, t.value);
+        return;
+      }
       if (field === "optional") {
         var on = t.checked;
         updateSelected(function (r) {
@@ -1402,6 +1822,25 @@
       });
     });
     el("ings").addEventListener("click", function (e) {
+      var reset = e.target.closest("button[data-field=resetconv]");
+      if (reset) {
+        var rid = reset.getAttribute("data-ing");
+        updateSelected(function (r) {
+          var next = Object.assign({}, r, {
+            ingredients: r.ingredients.map(function (i) {
+              if (i.id !== rid) return i;
+              var cleared = Object.assign({}, i, { gramsOverride: false });
+              var key = memoryKey(i.name, unitOf(i));
+              if (key && state.measures[key]) delete state.measures[key];
+              return convertIngredient(cleared, state.measures);
+            })
+          });
+          return applyGrams(next);
+        });
+        var rec2 = current();
+        if (rec2 && rec2.defaultYieldGrams) { state.yieldAmount = defaultYieldFor(rec2); render(); }
+        return;
+      }
       var t = e.target.closest("button[data-field=remove]");
       if (!t) return;
       var id = t.getAttribute("data-ing");
@@ -1437,6 +1876,7 @@
       var migrated = applySeedMigration(parsed.recipes, parsed.seedVersion);
       state.recipes = migrated.recipes;
       state.seedVersion = migrated.seedVersion;
+      if (parsed.measures) state.measures = Object.assign({}, state.measures || {}, parsed.measures);
       state.selectedId =
         parsed.selectedId && migrated.recipes.some(function (r) { return r.id === parsed.selectedId; })
           ? parsed.selectedId

@@ -50,3 +50,15 @@ summary{font-weight:600;min-height:28px;cursor:pointer}
 body.editing .readview{display:none}
 body:not(.editing) .editonly{display:none}
 body.editing #editRecipe{display:none}
+.ing.g{grid-template-columns:1fr 76px 78px auto}
+.ing.g.u{grid-template-columns:1fr 84px 78px auto}
+.ing select{min-height:40px;padding:8px 6px;font-size:16px}
+.ing .conv{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;padding-left:2px}
+.convg{flex-direction:row;align-items:center;gap:6px;margin:0;color:var(--muted)}
+.convg input{width:92px;min-height:38px;padding:6px 8px}
+.convg.need input{border-color:var(--warn)}
+.conv .pv{justify-self:end}
+.convhint{grid-column:1/-1;font-size:13px;color:var(--muted)}
+.convhint.need{color:var(--warn)}
+button.link{min-height:0;padding:0;border:0;background:none;color:var(--acc);text-decoration:underline;font-size:13px}
+.meas{display:block;font-size:13px;font-weight:400;color:var(--muted);line-height:1.2}
