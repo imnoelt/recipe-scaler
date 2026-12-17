@@ -3,8 +3,8 @@
   "use strict";
 
   var STORAGE_KEY = "recipe-scaler-v1";
-  var SEED_VERSION = 5;
-  var SUGGESTED_CATEGORIES = ["Spice mixes", "Ferments", "Bread", "Sauces", "Prep", "Baking"];
+  var SEED_VERSION = 6;
+  var SUGGESTED_CATEGORIES = ["Spice mixes", "Ferments", "Bread", "Sauces", "Prep", "Baking", "Purées"];
   var SEED_CATEGORIES = {
     "mushroom-spice-mix": "Spice mixes",
     "example-bread-dough": "Bread",
@@ -261,8 +261,115 @@
     };
   }
 
+
+  function gramsSeedRecipe(spec) {
+    var parts = spec.parts;
+    var total = parts.reduce(function (sum, part) {
+      return part.optional || !(part.grams > 0) ? sum : sum + part.grams;
+    }, 0);
+    return {
+      id: spec.id,
+      name: spec.name,
+      category: spec.category,
+      source: spec.source,
+      notes: spec.notes,
+      mode: "total",
+      entry: "grams",
+      defaultYieldGrams: total > 0 ? total : undefined,
+      ingredients: parts.map(function (part) {
+        var grams = part.grams > 0 ? part.grams : 0;
+        return {
+          id: part.id,
+          name: part.name,
+          grams: grams > 0 ? String(grams) : "",
+          percent: total > 0 && grams > 0 ? (grams / total) * 100 : "",
+          isBase: false,
+          optional: part.optional === true
+        };
+      })
+    };
+  }
+
+  function celeriacPureeRecipe() {
+    return gramsSeedRecipe({
+      id: "fallow-celeriac-puree",
+      name: "Celeriac Purée",
+      category: "Purées",
+      source: "Fallow, The 4 Purees Every Chef Should Know. https://youtu.be/qal3bbhiG88",
+      notes:
+        "Trim the rough outer skin and julienne the celeriac. Brown the butter in a large pan over high heat, add the celeriac, and cook on medium heat for at least 2 hours, stirring often, until soft and the moisture has evaporated. Toast the coriander seeds and peppercorns, then crush them. Heat the milk and cream to 80°C, add the thyme and spices, and infuse for 1 hour. The description lists smoked water as optional, with no amount. Strain and set the infusion aside. Add half the infused milk to the celeriac and reheat gently. Blend on speed 8 for 3–5 minutes, gradually adding the remaining milk until the purée is silky and pipeable. Season with salt to taste. Milk was given as 1.6 L and cream as 400 ml, both taken as the same number of grams. Source: Fallow.",
+      parts: [
+        { id: "celeriac-celeriac", name: "Celeriac, julienned", grams: 1800 },
+        { id: "celeriac-milk", name: "Whole milk", grams: 1600 },
+        { id: "celeriac-butter", name: "Butter", grams: 400 },
+        { id: "celeriac-cream", name: "Double cream", grams: 400 },
+        { id: "celeriac-thyme", name: "Thyme", grams: 60 },
+        { id: "celeriac-coriander", name: "Toasted coriander seeds", grams: 30 },
+        { id: "celeriac-pepper", name: "Black peppercorns", grams: 8 }
+      ]
+    });
+  }
+
+  function carrotPureeRecipe() {
+    return gramsSeedRecipe({
+      id: "fallow-carrot-puree",
+      name: "Carrot Purée",
+      category: "Purées",
+      source: "Fallow, The 4 Purees Every Chef Should Know. https://youtu.be/qal3bbhiG88",
+      notes:
+        "The description gives no weights for the carrots, water, butter or salt, so those rows show 0 g. Add your own weights in edit mode before scaling. Slice the carrots about ¼ inch thick. Combine the carrots, water, butter and salt in a saucepan, bring to a boil, then reduce to low, cover, and cook for 20 minutes until tender. Lift the carrots out with a slotted spoon and blend with ½ cup cooking liquid and 1 tbsp lemon juice. Add more cooking liquid as needed, then season with salt and adjust the lemon juice. ½ cup cooking liquid is taken as 120 g, and 1 tbsp lemon juice as 15 g. Source: Fallow.",
+      parts: [
+        { id: "carrot-carrots", name: "Carrots, sliced ¼ inch thick" },
+        { id: "carrot-water", name: "Water, to cover" },
+        { id: "carrot-butter", name: "Butter" },
+        { id: "carrot-salt", name: "Salt" },
+        { id: "carrot-liquid", name: "Cooking liquid", grams: 120 },
+        { id: "carrot-lemon", name: "Lemon juice", grams: 15 }
+      ]
+    });
+  }
+
+  function courgettePureeRecipe() {
+    return gramsSeedRecipe({
+      id: "fallow-courgette-skin-herb-puree",
+      name: "Courgette Skin and Herb Purée",
+      category: "Purées",
+      source: "Fallow, The 4 Purees Every Chef Should Know. https://youtu.be/qal3bbhiG88",
+      notes:
+        "Trim the courgettes and keep only the green skin. Heat the oil, add the chopped skin, and cook on high for 5–10 minutes. Strip the thick basil stems and chop the rest. Add the basil, chives, salt and confit garlic, and sweat for 5 more minutes. Blend on speed 8 for 3 minutes, adding up to 50 ml water if needed. Season to taste and chill quickly over ice. To serve, mix 1 kg purée with 500 g ricotta, and keep some plain purée for vegan use. Basil was given as 2 × 50 g bunches, so 100 g. Source: Fallow.",
+      parts: [
+        { id: "courgette-oil", name: "Extra virgin rapeseed oil", grams: 60 },
+        { id: "courgette-skin", name: "Courgette skin only", grams: 600 },
+        { id: "courgette-basil", name: "Basil", grams: 100 },
+        { id: "courgette-chives", name: "Chives", grams: 50 },
+        { id: "courgette-salt", name: "Salt", grams: 10 },
+        { id: "courgette-garlic", name: "Confit garlic", grams: 20 },
+        { id: "courgette-water", name: "Water, if needed", grams: 50, optional: true }
+      ]
+    });
+  }
+
+  function cauliflowerPureeRecipe() {
+    return gramsSeedRecipe({
+      id: "fallow-cauliflower-puree",
+      name: "Cauliflower Purée",
+      category: "Purées",
+      source: "Fallow, The 4 Purees Every Chef Should Know. https://youtu.be/qal3bbhiG88",
+      notes:
+        "Heat the butter and oil in a large pan over high heat, add the thinly sliced cauliflower, and cover with a cartouche. Sweat for 20 minutes, then remove the cartouche and keep cooking until deeply golden and very soft. Add the cream, parmesan and vinegar, simmer, then take it off the heat. Blend on speed 8 for 5 minutes, adding milk as needed until the purée is silky and spoonable and holds a quenelle. Season to taste. The milk is for blending and has no amount in the description, so it is not in the formula. Source: Fallow.",
+      parts: [
+        { id: "cauliflower-butter", name: "Butter", grams: 250 },
+        { id: "cauliflower-oil", name: "Vegetable oil", grams: 10 },
+        { id: "cauliflower-cauliflower", name: "Cauliflower, thinly sliced", grams: 4000 },
+        { id: "cauliflower-cream", name: "Cream", grams: 500 },
+        { id: "cauliflower-vinegar", name: "Cabernet sauvignon vinegar", grams: 50 },
+        { id: "cauliflower-parmesan", name: "Grated parmesan", grams: 500 }
+      ]
+    });
+  }
+
   function seedRecipes() {
-    return [spiceMixRecipe(), exampleBread(), exampleGarum(), misoToffeeCookiesRecipe(), homemadeToffeeBitsRecipe()];
+    return [spiceMixRecipe(), exampleBread(), exampleGarum(), misoToffeeCookiesRecipe(), homemadeToffeeBitsRecipe(), celeriacPureeRecipe(), carrotPureeRecipe(), courgettePureeRecipe(), cauliflowerPureeRecipe()];
   }
 
   function usedIngredients(recipe) {
@@ -562,6 +669,11 @@
         return Object.assign({}, r, {
           notes: "Make the Homemade Toffee Bits recipe first (scale it to 160 g). " + notes
         });
+      });
+    }
+    if (version < 6) {
+      [celeriacPureeRecipe(), carrotPureeRecipe(), courgettePureeRecipe(), cauliflowerPureeRecipe()].forEach(function (puree) {
+        if (!next.some(function (r) { return r.id === puree.id; })) next.push(puree);
       });
     }
     return { recipes: next, seedVersion: SEED_VERSION };
