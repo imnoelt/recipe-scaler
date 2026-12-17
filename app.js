@@ -3,7 +3,7 @@
   "use strict";
 
   var STORAGE_KEY = "recipe-scaler-v1";
-  var SEED_VERSION = 6;
+  var SEED_VERSION = 7;
   var SUGGESTED_CATEGORIES = ["Spice mixes", "Ferments", "Bread", "Sauces", "Prep", "Baking", "Purées"];
   var SEED_CATEGORIES = {
     "mushroom-spice-mix": "Spice mixes",
@@ -368,8 +368,56 @@
     });
   }
 
+  function lemonThymePateDeFruitRecipe() {
+    return gramsSeedRecipe({
+      id: "jules-lemon-thyme-pate-de-fruit",
+      name: "Lemon Thyme Pâte de Fruit",
+      category: "Baking",
+      source: "Serves 100 dishes. Jules Cooking. https://julescooking.com/?recipes=lemon-thyme-pate-de-fruit",
+      notes:
+        "Lemon thyme pâte de fruit: zest the lemon for 5 g of lemon zest and set it aside. Mix the 500 g water with the 10 g lemon thyme and bring it to a boil. Mix the 50 g sugar with the pectin jaune beforehand to prevent lumps. Add the pectin sugar to the boiling water, mix well, and boil for 3 minutes. In 2 or 3 parts add the 310 g sugar together with the glucose syrup, and heat to 108°C (226°F), stirring every now and then. Grease a metal tray with baking spray, and dissolve the 3 g citric acid in the 20 g water. At temperature, add the lemon zest and the citric acid water, bring to a boil once more, and take it off the heat. Pass through a fine sieve onto the tray, tap to level, and cool at room temperature. Lemon thyme sugar: blend the 4 g lemon thyme leaves with the first 50 g sugar and the 2 g citric acid for a couple of seconds, add the other 50 g sugar and blitz 3 more times. Once set, coat both sides of the pâte de fruit in the lemon thyme sugar, then cut into strips and cubes, coating again. The ingredient list gives 1 lemon, and the method says to zest it for 5 g of lemon zest, so the zest is entered as 5 g. The two sugar additions and the two coating sugars are kept as separate rows, as on the page. The total includes the lemon thyme sugar coating. Source: Jules Cooking.",
+      parts: [
+        { id: "lemon-thyme-pdf-zest", name: "Lemon zest (from 1 lemon)", grams: 5 },
+        { id: "lemon-thyme-pdf-water", name: "Water", grams: 500 },
+        { id: "lemon-thyme-pdf-thyme", name: "Lemon thyme", grams: 10 },
+        { id: "lemon-thyme-pdf-sugar-pectin", name: "Sugar (for the pectin)", grams: 50 },
+        { id: "lemon-thyme-pdf-pectin", name: "Pectin jaune", grams: 14 },
+        { id: "lemon-thyme-pdf-sugar", name: "Sugar", grams: 310 },
+        { id: "lemon-thyme-pdf-glucose", name: "Glucose syrup", grams: 100 },
+        { id: "lemon-thyme-pdf-citric", name: "Citric acid", grams: 3 },
+        { id: "lemon-thyme-pdf-citric-water", name: "Water (for the citric acid)", grams: 20 },
+        { id: "lemon-thyme-sugar-leaves", name: "Lemon thyme sugar: lemon thyme leaves", grams: 4 },
+        { id: "lemon-thyme-sugar-sugar-1", name: "Lemon thyme sugar: sugar (first part)", grams: 50 },
+        { id: "lemon-thyme-sugar-sugar-2", name: "Lemon thyme sugar: sugar (second part)", grams: 50 },
+        { id: "lemon-thyme-sugar-citric", name: "Lemon thyme sugar: citric acid", grams: 2 }
+      ]
+    });
+  }
+
+  function blackberryPateDeFruitRecipe() {
+    return gramsSeedRecipe({
+      id: "jules-blackberry-pate-de-fruit",
+      name: "Blackberry Pâte de Fruit",
+      category: "Baking",
+      source: "Makes 30 pâte de fruits. Jules Cooking. https://julescooking.com/?recipes=blackberry-pate-de-fruit",
+      notes:
+        "Blackberry broth: mix the 500 g frozen blackberries with the 40 g sugar and the 4 g salt, cover with wrap, and cook on a double boiler for 4 hours. Drain on a paper-lined sieve for a couple of hours. Dry the blackberry trimmings at 60°C if you want them for powders or ice cream. Blackberry pâte de fruit: bring the 250 g blackberry broth to a boil. Mix the 25 g sugar with the pectin, stir it into the boiling broth, and boil for 2 minutes. Slowly add the 155 g sugar and the glucose syrup, and heat to 108°C (226°F). Stir in the white wine vinegar and boil once more. Pour onto a heated, oiled metal tray, spread, blowtorch away any bubbles, and let it set out of the fridge. The broth rows are the full broth batch, and the page does not say how much broth it yields, so they are marked optional and are not counted in the pâte de fruit total. Scale them separately if needed. The page lists 7 g pectin without naming the type. Source: Jules Cooking.",
+      parts: [
+        { id: "blackberry-pdf-broth", name: "Blackberry broth", grams: 250 },
+        { id: "blackberry-pdf-sugar-pectin", name: "Sugar (for the pectin)", grams: 25 },
+        { id: "blackberry-pdf-pectin", name: "Pectin", grams: 7 },
+        { id: "blackberry-pdf-sugar", name: "Sugar", grams: 155 },
+        { id: "blackberry-pdf-glucose", name: "Glucose syrup", grams: 50 },
+        { id: "blackberry-pdf-vinegar", name: "White wine vinegar", grams: 5 },
+        { id: "blackberry-broth-blackberries", name: "Broth batch: frozen blackberries", grams: 500, optional: true },
+        { id: "blackberry-broth-sugar", name: "Broth batch: sugar", grams: 40, optional: true },
+        { id: "blackberry-broth-salt", name: "Broth batch: salt", grams: 4, optional: true }
+      ]
+    });
+  }
+
   function seedRecipes() {
-    return [spiceMixRecipe(), exampleBread(), exampleGarum(), misoToffeeCookiesRecipe(), homemadeToffeeBitsRecipe(), celeriacPureeRecipe(), carrotPureeRecipe(), courgettePureeRecipe(), cauliflowerPureeRecipe()];
+    return [spiceMixRecipe(), exampleBread(), exampleGarum(), misoToffeeCookiesRecipe(), homemadeToffeeBitsRecipe(), celeriacPureeRecipe(), carrotPureeRecipe(), courgettePureeRecipe(), cauliflowerPureeRecipe(), lemonThymePateDeFruitRecipe(), blackberryPateDeFruitRecipe()];
   }
 
   function usedIngredients(recipe) {
@@ -674,6 +722,11 @@
     if (version < 6) {
       [celeriacPureeRecipe(), carrotPureeRecipe(), courgettePureeRecipe(), cauliflowerPureeRecipe()].forEach(function (puree) {
         if (!next.some(function (r) { return r.id === puree.id; })) next.push(puree);
+      });
+    }
+    if (version < 7) {
+      [lemonThymePateDeFruitRecipe(), blackberryPateDeFruitRecipe()].forEach(function (pate) {
+        if (!next.some(function (r) { return r.id === pate.id; })) next.push(pate);
       });
     }
     return { recipes: next, seedVersion: SEED_VERSION };
